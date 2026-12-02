@@ -28,7 +28,9 @@ fun ReactApplication.getCurrentReactContextSafe(): ReactContext {
 
 /**
  * A method to check if Fabric is enabled in the React Native application.
+ * On New Architecture only versions this doesn't read [DefaultNewArchitectureEntryPoint.fabricEnabled],
+ * which React Native 0.89 removed.
  */
 fun isFabricEnabled(): Boolean {
-    return DefaultNewArchitectureEntryPoint.fabricEnabled
+    return ReactNativeInfo.isNewArchitectureOnlyVersion() || DefaultNewArchitectureEntryPoint.fabricEnabled
 }
