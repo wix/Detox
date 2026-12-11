@@ -7,20 +7,15 @@ name: Farm e2e (iOS)
 
 # A pull request runs once (pull_request); a push runs only on master, so the
 # same commit never queues twice for the one farm.
+# `triage` picks the suite from the changed files: the whole suite for driver,
+# server, protocol, native and test changes (and for any path not listed as
+# lighter), the sanity file for relay and perfetto, no farm run for docs-only
+# pull requests. Master pushes always run at least sanity: a release needs a
+# farm run on its exact commit.
 on:
   push:
     branches: [master]
-  # Only pull requests are filtered: a release needs this run on its exact master commit.
   pull_request:
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - 'website/**'
-      - 'examples/**'
-      - 'specs/**'
-      - 'scripts/release/**'
-      - '.github/workflows/website.yml'
-      - '.github/ISSUE_TEMPLATE/**'
   workflow_dispatch:
     inputs:
       e2e_tests:
@@ -43,10 +38,44 @@ env:
   JS_WORKSPACES: root @jensoft-net/detox detox-compat @detox-remote/cli @detox-remote/core @detox-remote/driver-ios @detox-remote/perfetto @detox-remote/protocol detox-relay @detox-remote/server
 
 jobs:
+  triage:
+    name: Suite
+    runs-on: ubuntu-latest
+    outputs:
+      suite: ${{ steps.pick.outputs.suite }}
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+        run: |
+          none='^(docs/|website/|examples/|specs/|scripts/release/|\.github/ISSUE_TEMPLATE/|\.github/workflows/website\.yml$)|\.md$'
+          sanity='^packages/(relay|perfetto)/'
+          case "$EVENT" in
+            pull_request) files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename') ;;
+            push) files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$SHA" --paginate --jq '.files[].filename' 2>/dev/null || echo unknown) ;;
+            *) files=unknown ;;
+          esac
+          if [ -z "$files" ]; then suite=none
+          elif ! grep -qvE "$none" <<<"$files"; then suite=none
+          elif ! grep -qvE "$none|$sanity" <<<"$files"; then suite=sanity
+          else suite=full; fi
+          # A master push always gets a farm run.
+          [ "$EVENT" = push ] && [ "$suite" = none ] && suite=sanity
+          echo "suite=$suite" >> "$GITHUB_OUTPUT"
+          echo "$suite"
+
   # When both iOS products are cached, Linux passes them on and the Mac stays free.
   native-cached:
     name: iOS cache
-    if: ${{ !startsWith(github.head_ref, 'ci/update-version-') }}
+    needs: triage
+    if: ${{ needs.triage.outputs.suite != 'none' && !startsWith(github.head_ref, 'ci/update-version-') }}
     runs-on: ubuntu-latest
     outputs:
       hit: ${{ steps.fw.outputs.cache-hit == 'true' && steps.app.outputs.cache-hit == 'true' }}
@@ -136,7 +165,8 @@ jobs:
 
   linux-js:
     name: JS bundles
-    if: ${{ !startsWith(github.head_ref, 'ci/update-version-') }}
+    needs: triage
+    if: ${{ needs.triage.outputs.suite != 'none' && !startsWith(github.head_ref, 'ci/update-version-') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8
@@ -197,7 +227,7 @@ jobs:
 
   farm-e2e:
     name: e2e on the m1max farm
-    needs: [pack]
+    needs: [triage, pack]
     runs-on: ubuntu-latest
     environment: m1max-farm
     # One run at a time on the farm: a deploy drains the server, which would fail a suite in flight.
@@ -254,16 +284,19 @@ jobs:
       - name: e2e
         working-directory: detox/test
         timeout-minutes: 150
-        # Push and PR runs: sanity only. A manual run may pick any files; empty means all.
+        # Push and PR runs: the suite `triage` picked. A manual run may pick any files; empty means all.
         # (Chosen in shell: in a ${{ }} expression an empty input is falsy and would fall back.)
         run: |
-          if [ "$EVENT" = workflow_dispatch ]; then tests=$E2E_TESTS; else tests=e2e/01.sanity.test.js; fi
+          if [ "$EVENT" = workflow_dispatch ]; then tests=$E2E_TESTS
+          elif [ "$SUITE" = full ]; then tests=e2e/
+          else tests=e2e/01.sanity.test.js; fi
           yarn detox test -c ios.sim.release $tests --json --outputFile=e2e-results.json
         env:
           CI: true
           # The test app is a new-architecture build (as in `yarn e2e:ios`); tests pick their expectations by it.
           RCT_NEW_ARCH_ENABLED: 1
           EVENT: ${{ github.event_name }}
+          SUITE: ${{ needs.triage.outputs.suite }}
           E2E_TESTS: ${{ inputs.e2e_tests }}
           DETOX_CLIENT_SERVER: ws://100.103.34.36:8765
           DETOX_CLIENT_TOKEN: ${{ secrets.DETOX_SERVER_TOKEN }}
