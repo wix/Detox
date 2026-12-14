@@ -22,6 +22,8 @@ export interface CreateIosDriverOptions {
   simulatorDevicesRoot?: string;
   preferredPort?: number;
   loginDeadlineMs?: number;
+  /** The server's `--first-boot-timeout`, in ms. */
+  firstBootTimeoutMs?: number;
 }
 
 /** The one export a driver package must have (spec 015). */
@@ -35,6 +37,7 @@ export function createDriver(toolkit: DriverToolkit, options: CreateIosDriverOpt
     simulatorDevicesRoot: options.simulatorDevicesRoot,
     preferredPort: options.preferredPort,
     loginDeadlineMs: options.loginDeadlineMs,
+    firstBootTimeoutMs: options.firstBootTimeoutMs,
   });
 }
 

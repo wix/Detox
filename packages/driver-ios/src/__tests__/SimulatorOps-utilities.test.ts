@@ -331,6 +331,15 @@ describe('a wedged boot is bounded and reported as an unknown device state', () 
     expect(bootstatus.timeout).toBeGreaterThan(0);
   });
 
+  it('gives `simctl bootstatus` the caller’s own deadline when one is passed', async () => {
+    execMock.mockImplementation((opts: ExecOpts) =>
+      Promise.resolve({ stdout: opts.file === 'applesimutils' ? '[]' : '', stderr: '' }),
+    );
+    await new SimulatorOps({ exec: execMock }).boot({ udid: UDID, bootstatusTimeoutMs: 600_000 });
+    const [, bootstatus] = bootExecs();
+    expect(bootstatus.timeout).toBe(600_000);
+  });
+
   it('turns a deadline kill of either verb into the typed device-unknown-state error', async () => {
     for (const verb of ['boot', 'bootstatus']) {
       execMock.mockReset();

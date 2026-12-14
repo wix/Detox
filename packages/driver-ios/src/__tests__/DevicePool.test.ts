@@ -252,7 +252,7 @@ describe('DevicePool.allocate', () => {
 /**
  * @issue DTX-6224
  * Unknown-state devices on the allocation path: the refusal code stays
- * `DETOX_POOL_EXHAUSTED` (a restart cures it, so it is not terminal), but
+ * `DETOX_POOL_EXHAUSTED` (the reconcile loop returns them, so it is not terminal), but
  * everything the client reads off it must tell the truth — the documented
  * idiom is release-everything-then-retry, and a client following it would
  * otherwise loop forever waiting for a holder that does not exist.
@@ -270,7 +270,7 @@ describe('devices in an unknown state (spec 005)', () => {
     // retry idiom for a device no retry can free.
     expect(err.details?.holders).toEqual([]);
     expect(err.message).toContain('unknown state');
-    expect(err.message).toContain('restart');
+    expect(err.message).toContain('returns once simctl reports it Booted or Shutdown');
     expect(err.details?.unknown).toEqual(['udid-a']);
   });
 
@@ -294,7 +294,7 @@ describe('devices in an unknown state (spec 005)', () => {
   /**
    * @issue DTX-6226
    * A wedged simulator still occupies the Mac — its processes, its disk, its
-   * CoreSimulator slot — until the server restarts. Leaving it out of the
+   * CoreSimulator slot — until the reconcile loop returns it. Leaving it out of the
    * `--max-pool` accounting would let the host creep past the cap by exactly
    * the number of devices that went wrong.
    */
@@ -315,6 +315,65 @@ describe('devices in an unknown state (spec 005)', () => {
     const err = await rejectionOf(pool.allocate({ allocationId: nextAllocationId(), query: { byType: 'iPhone 99' } }));
     expect(err.message).toContain('in an unknown state');
     expect(err.details?.unknown).toEqual(['udid-a']);
+  });
+});
+
+/**
+ * @issue DTX-6226
+ * An unknown device leaves the unknown state once a reconcile sample taken
+ * after the mark shows simctl's definite state; its slot frees with it.
+ */
+describe('an unknown device simctl later reports in a definite state', () => {
+  async function unknownInFullPool(state: string): Promise<{ pool: DevicePool; ops: FakeOps; devices: DeviceInfo[] }> {
+    const devices = [device('iPhone 17', 'udid-a', 'Booting')];
+    const ops = fakeSimulatorOps({ devices });
+    const pool = poolOf(ops.simulatorOps, 1);
+    const allocation = await pool.allocate({ allocationId: nextAllocationId(), query: {} });
+    pool.markUnknown(allocation.udid, allocation.allocationId, 'simctl bootstatus was killed');
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    const refused = await rejectionOf(pool.allocate({ allocationId: nextAllocationId(), query: {} }));
+    expect(refused.details?.unknown).toEqual(['udid-a']);
+    devices[0].state = state;
+    return { pool, ops, devices };
+  }
+
+  it('frees a device simctl reports Shutdown', async () => {
+    const { pool, ops } = await unknownInFullPool('Shutdown');
+    pool.start();
+    try {
+      await vi.waitFor(async () => {
+        expect((await pool.allocate({ allocationId: nextAllocationId(), query: {} })).udid).toBe('udid-a');
+      });
+      expect(ops.shutdownCalls).toEqual([]);
+    } finally {
+      pool.stop();
+    }
+  });
+
+  it('shuts down a device simctl reports Booted, then frees it', async () => {
+    const { pool, ops } = await unknownInFullPool('Booted');
+    pool.start();
+    try {
+      await vi.waitFor(async () => {
+        expect((await pool.allocate({ allocationId: nextAllocationId(), query: {} })).udid).toBe('udid-a');
+      });
+      expect(ops.shutdownCalls).toEqual(['udid-a']);
+    } finally {
+      pool.stop();
+    }
+  });
+
+  it('keeps a device simctl still reports Booting in the unknown state', async () => {
+    const { pool, ops } = await unknownInFullPool('Booting');
+    const before = ops.listCalls();
+    pool.start();
+    try {
+      await vi.waitFor(() => expect(ops.listCalls()).toBeGreaterThan(before + 1), { timeout: 3000 });
+      const refused = await rejectionOf(pool.allocate({ allocationId: nextAllocationId(), query: {} }));
+      expect(refused.details?.unknown).toEqual(['udid-a']);
+    } finally {
+      pool.stop();
+    }
   });
 });
 

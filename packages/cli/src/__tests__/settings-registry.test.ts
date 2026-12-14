@@ -29,6 +29,7 @@ const FIXTURES: Record<string, { wire: string; parsed: unknown }> = {
   port: { wire: '9000', parsed: 9000 },
   token: { wire: 'abcdefgh', parsed: 'abcdefgh' },
   maxPool: { wire: '4', parsed: 4 },
+  firstBootTimeout: { wire: '10m', parsed: '10m' },
   keepaliveWindow: { wire: '120', parsed: 120 },
   blobBudget: { wire: '1024', parsed: 1024 },
   blobRoot: { wire: '/tmp/detox-test-blob-root', parsed: '/tmp/detox-test-blob-root' },

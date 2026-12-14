@@ -1,6 +1,6 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync } from 'node:fs';
 import { chmod, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { cpus, homedir, totalmem } from 'node:os';
 import path from 'node:path';
@@ -496,12 +496,22 @@ async function spawnHelper(
   signal?.throwIfAborted();
   const token = randomBytes(32).toString('hex');
   const args = [serverCliPath(), '--port', '0', '--host', '127.0.0.1', '--max-pool', String(maxPool)];
-  const child = spawn(process.execPath, args, {
-    cwd: process.cwd(),
-    detached: true,
-    env: helperEnv(token),
-    stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
-  });
+  // The helper's stderr goes to a file next to the cookie: a pipe would tie
+  // the detached helper to this process, and the file is what explains a
+  // helper that exits before readiness.
+  const stderrPath = path.join(path.dirname(cookiePath), HELPER_STDERR_FILE);
+  const stderrFd = openSync(stderrPath, 'w', 0o600);
+  let child: ChildProcess;
+  try {
+    child = spawn(process.execPath, args, {
+      cwd: process.cwd(),
+      detached: true,
+      env: helperEnv(token),
+      stdio: ['ignore', 'ignore', stderrFd, 'ipc'],
+    });
+  } finally {
+    closeSync(stderrFd);
+  }
 
   let committed = false;
   const killHalfStarted = (): void => {
@@ -513,7 +523,7 @@ async function spawnHelper(
   process.once('exit', killHalfStarted);
 
   try {
-    const ready = await waitForListening(child, signal);
+    const ready = await waitForListening(child, signal, stderrPath);
     const cookie: LocalHelperCookie = {
       kind: 'detox-local-helper',
       pid: child.pid ?? 0,
@@ -566,9 +576,33 @@ function helperEnv(token: string): NodeJS.ProcessEnv {
   return env;
 }
 
+/** Where the helper's stderr lands, next to its cookie. */
+const HELPER_STDERR_FILE = 'server.stderr.log';
+/** How much of the helper's stderr an early-exit error quotes. */
+const STDERR_TAIL_LINES = 20;
+
+/** The error for a helper that exited before readiness, quoting the last lines of its stderr. */
+export function exitedBeforeReadiness(
+  code: number | null,
+  exitSignal: NodeJS.Signals | null,
+  stderrPath: string,
+): UsageError {
+  let tail = '';
+  try {
+    tail = readFileSync(stderrPath, 'utf8').trimEnd().split('\n').slice(-STDERR_TAIL_LINES).join('\n');
+  } catch {
+    // No file: the error carries the exit status alone.
+  }
+  return new UsageError(
+    `detox local helper: server exited before readiness (code=${String(code)}, signal=${String(exitSignal)})` +
+      (tail ? `:\n${tail}` : ''),
+  );
+}
+
 async function waitForListening(
   child: ChildProcess,
   signal: AbortSignal | undefined,
+  stderrPath: string,
 ): Promise<{ url: string; serverVersion?: string }> {
   return withTimeout(SPAWN_TIMEOUT_MS, signal, async (combined) => {
     return new Promise((resolve, reject) => {
@@ -590,11 +624,7 @@ async function waitForListening(
       };
       const onExit = (code: number | null, exitSignal: NodeJS.Signals | null): void => {
         cleanup();
-        reject(
-          new UsageError(
-            `detox local helper: server exited before readiness (code=${String(code)}, signal=${String(exitSignal)})`,
-          ),
-        );
+        reject(exitedBeforeReadiness(code, exitSignal, stderrPath));
       };
       const onError = (err: Error): void => {
         cleanup();

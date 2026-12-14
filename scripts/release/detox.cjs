@@ -22,6 +22,7 @@ module.exports = {
         'client.js',
         'server.js',
         'local-cli/cli.js',
+        'runners/jest/index.d.ts',
         'dist/index.js',
         'dist/index.d.ts',
         'dist/client.d.ts',

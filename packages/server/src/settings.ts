@@ -54,6 +54,15 @@ export const SERVER_SETTINGS = [
     help: 'Max device pool size (default: 4)',
   },
   {
+    key: 'firstBootTimeout',
+    schema: zDuration,
+    flag: '--first-boot-timeout',
+    env: 'DETOX_SERVER_FIRST_BOOT_TIMEOUT',
+    help:
+      "How long a simulator's first boot (one the pool created, or one just erased) may take: " +
+      'e.g. 10m, or plain seconds (default: 10m; every other boot: 2m)',
+  },
+  {
     key: 'keepaliveWindow',
     // 7-day cap: past ~74 days the derived interval overflows Node's
     // 32-bit timer and setInterval clamps to 1ms — a ping storm.

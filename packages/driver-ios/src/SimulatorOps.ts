@@ -39,6 +39,8 @@ export interface BootArgs {
    * boot that never happened).
    */
   onBootStart?: () => void;
+  /** Ceiling on `simctl bootstatus` for this boot; absent → {@link BOOTSTATUS_TIMEOUT_MS}. */
+  bootstatusTimeoutMs?: number;
 }
 
 export interface LanguageAndLocale {
@@ -336,7 +338,15 @@ const BOOT_TIMEOUT_MS = 60_000;
  * that boots are fast would break cold boots. A kill leaves the device
  * unknown-state, reported by `unknownStateIfKilled`.
  */
-const BOOTSTATUS_TIMEOUT_MS = 120_000;
+export const BOOTSTATUS_TIMEOUT_MS = 120_000;
+
+/**
+ * Ceiling on `simctl bootstatus` for a simulator's first boot (a device the
+ * pool created, or one just erased): CoreSimulator migrates the device's data
+ * before the boot completes, which takes minutes on a loaded Mac. The
+ * server's `--first-boot-timeout` overrides it.
+ */
+export const FIRST_BOOT_TIMEOUT_MS = 600_000;
 
 /** Ceiling on `simctl terminate` — same reclaim-barrier reasoning, one-shot. */
 const TERMINATE_TIMEOUT_MS = 60_000;
@@ -549,7 +559,14 @@ export class SimulatorOps {
     return Array.isArray(parsed) ? (parsed as DeviceInfo[]) : [];
   }
 
-  async boot({ udid, bootArgs = [], headless = true, signal, onBootStart }: BootArgs): Promise<boolean> {
+  async boot({
+    udid,
+    bootArgs = [],
+    headless = true,
+    signal,
+    onBootStart,
+    bootstatusTimeoutMs = BOOTSTATUS_TIMEOUT_MS,
+  }: BootArgs): Promise<boolean> {
     const isBooted = await this._isBooted({ udid, signal });
     if (isBooted) return false;
 
@@ -561,9 +578,9 @@ export class SimulatorOps {
         throw unknownStateIfKilled(err, { udid, command: 'simctl boot', timeoutMs: BOOT_TIMEOUT_MS });
       }
       try {
-        await this._execSimctl({ args: ['bootstatus', udid], signal, timeout: BOOTSTATUS_TIMEOUT_MS });
+        await this._execSimctl({ args: ['bootstatus', udid], signal, timeout: bootstatusTimeoutMs });
       } catch (err) {
-        throw unknownStateIfKilled(err, { udid, command: 'simctl bootstatus', timeoutMs: BOOTSTATUS_TIMEOUT_MS });
+        throw unknownStateIfKilled(err, { udid, command: 'simctl bootstatus', timeoutMs: bootstatusTimeoutMs });
       }
     } catch (err) {
       // Killing `simctl boot`/`bootstatus` does not stop the simulator itself —

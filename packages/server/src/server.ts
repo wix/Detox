@@ -96,6 +96,8 @@ export interface ServerDeps {
    * can only hang the ready handshake (see `framework-cache.ts`).
    */
   iosFrameworkPath?: string;
+  /** `--first-boot-timeout`, in ms: the iOS driver's `simctl bootstatus` ceiling on a simulator's first boot. */
+  firstBootTimeoutMs?: number;
   /**
    * The blob lane's store (spec 007). `budgetBytes` is `--blob-budget`, the
    * lane's one operator knob; `root` is the blob-root @internal test
@@ -146,6 +148,7 @@ export async function createDetoxRemoteServer({
   keepalive = DEFAULT_KEEPALIVE,
   simulatorOps,
   iosFrameworkPath,
+  firstBootTimeoutMs,
   blobs,
   localHelper,
   farm,
@@ -184,7 +187,7 @@ export async function createDetoxRemoteServer({
     builtin: [
       {
         type: BUILTIN_DEVICE_TYPE,
-        createDriver: (toolkit) => createIosDriver(toolkit, { simulatorOps, iosFrameworkPath }),
+        createDriver: (toolkit) => createIosDriver(toolkit, { simulatorOps, iosFrameworkPath, firstBootTimeoutMs }),
       },
     ],
   });

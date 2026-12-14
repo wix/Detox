@@ -56,7 +56,13 @@ import {
   type PoolSignalArgs,
   type RawPoolDevice,
 } from './DevicePool';
-import { TEARDOWN_TIMEOUT_MS, unknownStateIfKilled, type DeviceInfo, type SimulatorOps } from './SimulatorOps';
+import {
+  FIRST_BOOT_TIMEOUT_MS,
+  TEARDOWN_TIMEOUT_MS,
+  unknownStateIfKilled,
+  type DeviceInfo,
+  type SimulatorOps,
+} from './SimulatorOps';
 
 /** The public dialect's device query for `ios.simulator` (`DeviceQuery` in `detox/client`), read defensively. */
 interface IosDeviceQuery {
@@ -102,6 +108,8 @@ export interface IosSimulatorDriverOptions {
   preferredPort?: number;
   /** @internal test seam over the gateway's silent-socket reap. */
   loginDeadlineMs?: number;
+  /** The server's `--first-boot-timeout`: the `simctl bootstatus` ceiling on a first boot (default {@link FIRST_BOOT_TIMEOUT_MS}). */
+  firstBootTimeoutMs?: number;
 }
 
 /**
@@ -143,12 +151,29 @@ export class IosSimulatorDriver implements DeviceDriver, PoolDriver {
   private readonly _devicesRoot: string;
   private readonly _preferredPort: number;
   private readonly _loginDeadlineMs: number | undefined;
+  private readonly _firstBootTimeoutMs: number;
+  /**
+   * Devices whose next boot is a first boot: created by this server, or
+   * erased, and not booted to completion since. Their boot gets
+   * {@link _firstBootTimeoutMs}.
+   */
+  private readonly _firstBoot = new Set<string>();
   /** Device objects by udid — the promise, so two concurrent asks share one listener. */
   private readonly _devices = new Map<string, Promise<IosSimulatorDevice>>();
   /** The port each device's listener last had: a re-listen after shutdown → boot prefers it, so `apps.serverUrl` survives the cycle. */
   private readonly _lastPort = new Map<string, number>();
 
-  constructor({ simulatorOps, maxPool, listen, log, iosFrameworkPath, simulatorDevicesRoot, preferredPort, loginDeadlineMs }: IosSimulatorDriverOptions) {
+  constructor({
+    simulatorOps,
+    maxPool,
+    listen,
+    log,
+    iosFrameworkPath,
+    simulatorDevicesRoot,
+    preferredPort,
+    loginDeadlineMs,
+    firstBootTimeoutMs,
+  }: IosSimulatorDriverOptions) {
     this._ops = simulatorOps;
     this._listen = listen;
     this.log = log;
@@ -156,6 +181,7 @@ export class IosSimulatorDriver implements DeviceDriver, PoolDriver {
     this._devicesRoot = simulatorDevicesRoot ?? DEFAULT_SIMULATOR_DEVICES_ROOT;
     this._preferredPort = preferredPort ?? NATIVE_DEFAULT_PORT;
     this._loginDeadlineMs = loginDeadlineMs;
+    this._firstBootTimeoutMs = firstBootTimeoutMs ?? FIRST_BOOT_TIMEOUT_MS;
     this.pool = new DevicePool({ driver: this, maxPool, log });
   }
 
@@ -221,7 +247,13 @@ export class IosSimulatorDriver implements DeviceDriver, PoolDriver {
   async boot({ udid, signal, onBootStart }: UdidArgs & DriverBootArgs): Promise<boolean> {
     const existing = await this._existing(udid);
     const launchSeqBefore = existing?.launchSeq ?? 0;
-    const didBoot = await this._ops.boot({ udid, signal, onBootStart });
+    const didBoot = await this._ops.boot({
+      udid,
+      signal,
+      onBootStart,
+      ...(this._firstBoot.has(udid) ? { bootstatusTimeoutMs: this._firstBootTimeoutMs } : {}),
+    });
+    if (didBoot) this._firstBoot.delete(udid);
     const device = await this.device(udid);
     // Only a physical boot proves launch-free — a launch that landed mid-boot (launchSeq moved) spoils the proof.
     if (didBoot && device.launchSeq === launchSeqBefore) device.cleanBoot = true;
@@ -269,13 +301,16 @@ export class IosSimulatorDriver implements DeviceDriver, PoolDriver {
     return found && { model, ...found };
   }
 
-  create(args: PoolCreateArgs): Promise<string> {
-    return this._ops.create(args);
+  async create(args: PoolCreateArgs): Promise<string> {
+    const udid = await this._ops.create(args);
+    this._firstBoot.add(udid);
+    return udid;
   }
 
   async deleteDevice({ udid, signal }: PoolDeviceArgs): Promise<void> {
     await this._closeDevice(udid);
     await this._ops.deleteDevice({ udid, signal });
+    this._firstBoot.delete(udid);
   }
 
   rawDevices(args: PoolSignalArgs = {}): Promise<RawPoolDevice[]> {
@@ -398,8 +433,9 @@ export class IosSimulatorDriver implements DeviceDriver, PoolDriver {
   }
 
   /** The wipe's erase leg: takes no signal by contract — never killed by a caller (spec 005). */
-  erase({ udid }: EraseArgs): Promise<void> {
-    return this._ops.erase({ udid });
+  async erase({ udid }: EraseArgs): Promise<void> {
+    await this._ops.erase({ udid });
+    this._firstBoot.add(udid);
   }
 
   /** The SpringBoard proxy launches Settings — the device is no longer known launch-free. */

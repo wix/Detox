@@ -45,6 +45,9 @@ ${helpLines(SERVER_SETTINGS)}
 Notes:
   --blob-budget: the store lives at ~/Library/Caches/detox-server/blobs and
     survives restarts; the location is not configurable.
+  --first-boot-timeout: on a first boot CoreSimulator migrates the device's
+    data before \`simctl bootstatus\` returns. A boot past the limit leaves
+    the device in an unknown state.
   --keepalive-window: any event-loop pause counts — a debugger breakpoint,
     heavy synchronous work. Reclaim may run up to a third of the window late.
     0 turns liveness polls OFF entirely: devices held by a silently vanished
@@ -116,6 +119,9 @@ export async function runServerCli({ argv, env }: ServerCliInput): Promise<void>
   const port = resolved.port ?? 8080;
   const host = resolved.host ?? DEFAULT_HOST;
   const maxPool = resolved.maxPool ?? 4;
+  // `resolved.firstBootTimeout` is a validated duration string — ms only here.
+  const firstBootTimeoutMs =
+    resolved.firstBootTimeout === undefined ? undefined : parseDuration(resolved.firstBootTimeout);
   // The blob lane's one operator knob (spec 007). The store's location is
   // not an option; `blobRoot` is an @internal test seam so accept runs never
   // share a store with the machine's real server.
@@ -193,6 +199,7 @@ export async function runServerCli({ argv, env }: ServerCliInput): Promise<void>
     // not a flag: it is deployment configuration, set once per machine next to
     // the framework cache itself.
     iosFrameworkPath: env.DETOX_IOS_FRAMEWORK_PATH || undefined,
+    firstBootTimeoutMs,
     blobs: { root: blobRoot, budgetBytes: blobBudget },
     ...(localHelperToken !== undefined ? { localHelper: { token: localHelperToken } } : {}),
     ...(farmVersion !== undefined && farmNextFile !== undefined

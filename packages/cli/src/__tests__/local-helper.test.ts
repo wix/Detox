@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { decideHelper, ensureLocalHelper, helperPoolFor, machineHelperPool, restartLocalHelper } from '../local-helper';
+import { decideHelper, ensureLocalHelper, exitedBeforeReadiness, helperPoolFor, machineHelperPool, restartLocalHelper } from '../local-helper';
 
 interface EnvSnapshot {
   DETOX_LOCAL_HELPER_ROOT?: string;
@@ -118,3 +118,21 @@ function restoreEnvKey(key: keyof EnvSnapshot, value: string | undefined): void 
   if (value === undefined) delete process.env[key];
   else process.env[key] = value;
 }
+
+describe('a helper that exits before readiness', () => {
+  it('quotes the last lines of its stderr', () => {
+    const stderrPath = path.join(mkdtempSync(path.join(tmpdir(), 'detox-helper-stderr-')), 'server.stderr.log');
+    const lines = Array.from({ length: 30 }, (_, i) => `line ${String(i + 1)}`);
+    writeFileSync(stderrPath, `${[...lines, 'Another Detox Server holds the log root'].join('\n')}\n`);
+    const { message } = exitedBeforeReadiness(1, null, stderrPath);
+    expect(message).toMatch(/^detox local helper: server exited before readiness \(code=1, signal=null\):\n/);
+    expect(message).toContain('Another Detox Server holds the log root');
+    expect(message).toContain('line 12');
+    expect(message).not.toContain('line 11\n');
+  });
+
+  it('carries the exit status alone when there is no stderr', () => {
+    const { message } = exitedBeforeReadiness(null, 'SIGKILL', path.join(tmpdir(), 'detox-no-such-stderr.log'));
+    expect(message).toBe('detox local helper: server exited before readiness (code=null, signal=SIGKILL)');
+  });
+});

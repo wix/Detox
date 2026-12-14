@@ -117,6 +117,61 @@ describe('IosSimulatorDriver.query', () => {
   });
 });
 
+/** The slice of a boot call the first-boot tests read. */
+interface BootLimitArg {
+  udid: string;
+  bootstatusTimeoutMs?: number;
+}
+
+describe('IosSimulatorDriver first boot', () => {
+  const limits = (calls: Calls): Array<number | undefined> =>
+    (calls.boot as BootLimitArg[]).map((arg) => arg.bootstatusTimeoutMs);
+
+  it('gives a device the pool created the first-boot limit until one boot completes', async () => {
+    const { ops, calls } = fakeOps({
+      list: () => [],
+      creatableDeviceType: () =>
+        ({ deviceTypeIdentifier: 'dt', runtime: { identifier: 'rt', name: 'iOS 26', version: '26' } }),
+    });
+    const driver = new IosSimulatorDriver({
+      simulatorOps: ops,
+      maxPool: 4,
+      preferredPort: 0,
+      listen: (o) => AppGateway.listen(o),
+      log: testLog,
+      firstBootTimeoutMs: 600_000,
+    });
+    drivers.push(driver);
+    const lease = await driver.allocate({ allocationId: 'a1', device: { model: 'iPhone 17' }, requestedType: 'ios.simulator' });
+    expect(lease.id).toBe('created-udid');
+    await driver.boot({ udid: 'created-udid' });
+    expect(limits(calls)).toEqual([600_000, undefined]);
+    lease.release();
+  });
+
+  it('keeps the first-boot limit across a boot that did not complete', async () => {
+    let attempt = 0;
+    const { driver, calls } = makeDriver({
+      boot: () => {
+        attempt += 1;
+        return attempt === 1 ? Promise.reject(new Error('bootstatus killed')) : true;
+      },
+    });
+    await driver.create({ name: 'iPhone 17', deviceTypeIdentifier: 'dt', runtimeIdentifier: 'rt' });
+    await expect(driver.boot({ udid: 'created-udid' })).rejects.toThrow('bootstatus killed');
+    await driver.boot({ udid: 'created-udid' });
+    expect(limits(calls)).toEqual([600_000, 600_000]);
+  });
+
+  it('gives an erased device the first-boot limit, and an existing one the default', async () => {
+    const { driver, calls } = makeDriver();
+    await driver.boot({ udid: 'udid-1' });
+    await driver.erase({ udid: 'udid-1' });
+    await driver.boot({ udid: 'udid-1' });
+    expect(limits(calls)).toEqual([undefined, 600_000]);
+  });
+});
+
 describe('IosSimulatorDriver device lifecycle and verbs', () => {
   it('lists only iOS devices, owns one gateway per booted device, and closes it on shutdown', async () => {
     const { driver, calls } = makeDriver();

@@ -184,12 +184,12 @@ export class DevicePool {
   private _evicting = new Set<string>();
   /**
    * Devices whose state is unknown because the server's own deadline had to
-   * kill an operation on them. Excluded from picks for the rest
-   * of this server's life — never re-warmed, never probed, nothing written
-   * to disk, so a restart clears it. Automatic recovery is not implemented;
-   * its home would be the reconcile loop, not here.
+   * kill an operation on them: udid → when it was marked. Excluded from
+   * picks until a reconcile sample taken after the mark shows the device
+   * Booted or Shutdown (or gone) with nobody holding it; a Booted one is
+   * shut down before it is free again. Nothing is written to disk.
    */
-  private _unknown = new Set<string>();
+  private _unknown = new Map<string, number>();
   /**
    * Devices a compensation is physically cleaning up right now — see
    * {@link fenceForCleanup}. Unlike {@link _evicting} the device may still be
@@ -334,17 +334,17 @@ export class DevicePool {
    * The device's state is unknown — the server killed a wedged operation on it.
    * Owner-checked like every other unwind: the allocation is
    * dropped (its holder gets `DETOX_STALE_HANDLE` from here on) and the udid is
-   * fenced off from every future pick this server life. Not a shutdown, a
-   * delete, or a probe: we do not know what the device is, so we touch
-   * nothing.
+   * fenced off from picks until the reconcile loop sees simctl report a
+   * definite state for it. Not a shutdown, a delete, or a probe: we do not
+   * know what the device is, so we touch nothing here.
    */
   markUnknown(udid: string, allocationId: string, cause: string): void {
     const holder = this._busy.get(udid);
     if (holder && holder.allocationId === allocationId) this._dropHolder(holder);
     this._warm.delete(udid);
-    this._unknown.add(udid);
+    this._unknown.set(udid, Date.now());
     this._log.error(
-      `device ${udid} is in an UNKNOWN state (${cause}) — excluded from allocation until this server restarts`,
+      `device ${udid} is in an UNKNOWN state (${cause}) — excluded from allocation until simctl reports it Booted or Shutdown`,
       { udid, cause },
     );
   }
@@ -436,13 +436,13 @@ export class DevicePool {
     const creatable = await this._creatable(args);
     if (creatable) return this._createAndClaim(allocationId, creatable, signal);
 
-    // @issue DTX-6224: DETOX_POOL_EXHAUSTED stays even when every match is unknown; the message must not say "busy".
+    // @issue DTX-6224: DETOX_POOL_EXHAUSTED stays even when every match is unknown (the reconcile loop returns them); the message must not say "busy".
     const unknown = devices.filter((d) => this._unknown.has(d.udid)).map((d) => d.udid);
     const otherwiseUnavailable = devices.length - unknown.length;
     throw this._refuseExhausted(
       otherwiseUnavailable === 0
         ? `Every simulator matching ${JSON.stringify(query)} (${unknown.length}) is in an unknown state ` +
-            'after a killed operation — restarting the Detox Server clears it'
+            'after a killed operation — each returns once simctl reports it Booted or Shutdown'
         : `Every simulator matching ${JSON.stringify(query)} is busy` +
             (unknown.length > 0 ? ` (${unknown.length} of them in an unknown state)` : ''),
       unknown,
@@ -479,11 +479,11 @@ export class DevicePool {
 
   /**
    * @issue DTX-6227: fail-fast on a full pool; only held devices count toward the cap.
-   * @issue DTX-6226: unknown-state devices count too — still occupying the Mac.
+   * @issue DTX-6226: unknown-state devices count too — still occupying the Mac until the reconcile loop returns them.
    */
   private _requireCapacity(): void {
     if (this._busy.size + this._unknown.size < this._maxPool) return;
-    const unknown = [...this._unknown];
+    const unknown = [...this._unknown.keys()];
     throw this._refuseExhausted(
       `All ${this._maxPool} device slots are taken (${this._busy.size} busy` +
         (unknown.length > 0 ? `, ${unknown.length} in an unknown state` : '') +
@@ -500,7 +500,7 @@ export class DevicePool {
         holders: this._holders(),
         // Additive (the error payload may grow, never change shape): present only
         // when unknown-state devices are part of why this refusal happened, so
-        // a consumer can tell "wait for a holder" from "restart the server".
+        // a consumer can tell a held device from one the server is waiting on simctl for.
         ...(unknown.length > 0 ? { unknown: [...unknown] } : {}),
       },
     });
@@ -540,14 +540,15 @@ export class DevicePool {
         }
       }
       if (lruUdid === undefined) return;
-      this._evict(lruUdid);
+      this._evict(lruUdid, `evicting warm device ${lruUdid} (LRU, pool at capacity)`);
     }
   }
 
-  private _evict(udid: string): void {
+  /** Shuts a free booted device down, detached, under the server's signal; fenced off from picks until it settles. */
+  private _evict(udid: string, why: string): void {
     this._warm.delete(udid);
     this._evicting.add(udid);
-    this._log.info(`evicting warm device ${udid} (LRU, pool at capacity)`, { udid });
+    this._log.info(why, { udid });
     this._driver
       .shutdown({ udid, signal: this._controller.signal })
       .then(() => this.noteState(udid, 'Shutdown'))
@@ -763,6 +764,28 @@ export class DevicePool {
     })();
   }
 
+  /**
+   * An unknown device nobody holds leaves the unknown state once a sample
+   * taken after its mark shows a definite state. Shutdown: free as it is.
+   * Booted: shut down first, as an eviction — simctl reports a first boot
+   * Booted long before `simctl bootstatus` completes, so a device handed out
+   * Booted could still be migrating its data, and the next boot runs
+   * `bootstatus` again. Gone: it no longer occupies the Mac.
+   */
+  private _returnUnknown(states: ReadonlyMap<string, string>, tickStart: number): void {
+    for (const [udid, markedAt] of [...this._unknown]) {
+      if (markedAt >= tickStart || this._busy.has(udid) || this._cleaning.has(udid)) continue;
+      const state = states.get(udid);
+      if (state !== undefined && state !== 'Booted' && state !== 'Shutdown') continue;
+      this._unknown.delete(udid);
+      if (state === 'Booted') {
+        this._evict(udid, `device ${udid} left the UNKNOWN state: simctl reports it Booted — shutting it down`);
+      } else {
+        this._log.info(`device ${udid} left the UNKNOWN state: simctl reports it ${state ?? 'gone'}`, { udid });
+      }
+    }
+  }
+
   /** The listing's state, corrected by anything fresher our own operations know. */
   private _patchState(device: DeviceInfo): DeviceInfo {
     const known = this._lastStates.get(device.udid)?.state;
@@ -800,7 +823,8 @@ export class DevicePool {
       this._loggedInventory &&
       this._busy.size === 0 &&
       this._warm.size === 0 &&
-      this._evicting.size === 0
+      this._evicting.size === 0 &&
+      this._unknown.size === 0
     ) {
       return;
     }
@@ -854,6 +878,7 @@ export class DevicePool {
           });
         }
       }
+      this._returnUnknown(states, tickStart);
       // Warmth is physical: a warm device something else shut down or deleted
       // is not capacity we are keeping — it is just cold, and free.
       for (const udid of [...this._warm.keys()]) {
