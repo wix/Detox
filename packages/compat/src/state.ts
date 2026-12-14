@@ -83,7 +83,8 @@ export interface CompatStateBox {
    * The surface's own objects by name (spec 021): `device`, `element`, `by`,
    * `expect`, `waitFor`. The first copy to load owns them; every later copy
    * exports the same ones, so a wrapper a suite installs on the global
-   * `device` is there for a file that imports it.
+   * `device` is there for a file that imports it. Under jest the environment
+   * puts each test file's own stand-ins here for the file's lifetime.
    */
   surface: Record<string, unknown>;
 }

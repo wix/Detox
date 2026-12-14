@@ -16,6 +16,9 @@
  *    A file whose init failed leaves the box empty, so the next file's setup
  *    retries and fails (or succeeds) on its own terms — each file's verdict
  *    is its own;
+ *  - give each file its own `device`, `element`, `by`, `expect` and
+ *    `waitFor` over the shared session, as v20 did: what one file assigns
+ *    on them ends with that file;
  *  - expose the detox globals per `behavior.init.exposeGlobals`, and extend
  *    jest's own `expect` with the Detox element matchers (never shadow it);
  *  - the `:platform:` name filter (v20's, shipped);
@@ -109,6 +112,28 @@ function protectFromJestCleanup(value: unknown): void {
   }
 }
 
+/** The surface objects by name, as `box.surface` holds them (spec 021). */
+type Surface = Record<'device' | 'element' | 'by' | 'expect' | 'waitFor', unknown>;
+
+/** The worker's shared surface objects: one per name for the whole worker. */
+function sharedSurfaceObjects(): Surface {
+  return { device: compat.device, element: compat.element, by: compat.by, expect: compat.expect, waitFor: compat.waitFor };
+}
+
+/**
+ * A test file's own stand-in for a shared surface object, as v20 gave each
+ * file its own `device`: reads and calls reach the shared object, and a
+ * property the file assigns (a `device.launchApp` wrapper) stays on the
+ * stand-in and ends with the file.
+ */
+function perFile(shared: unknown): unknown {
+  if (typeof shared === 'function') {
+    const call = shared as (...args: unknown[]) => unknown;
+    return (...args: unknown[]) => call(...args);
+  }
+  return Object.create(shared as object);
+}
+
 /** The slice of circus events this environment reads beyond `name`. */
 interface UnitCircusEvent {
   test?: CircusTestEntry;
@@ -140,6 +165,8 @@ export class DetoxCircusEnvironment extends NodeEnvironment {
   #unitCalls = new WeakMap<AbortController, Set<TrackedCall>>();
   /** Captured once — collection-time events must never reach for session state. */
   readonly #platform = compat.device.getPlatform();
+  /** This file's surface objects: the globals and what the file's `require('detox')` is handed. */
+  readonly #surface: Surface;
 
   constructor(config: JestEnvironmentConfig, context: EnvironmentContext) {
     super(config, context);
@@ -148,6 +175,17 @@ export class DetoxCircusEnvironment extends NodeEnvironment {
     const box = compatStateBox();
     protectFromJestCleanup(box);
     (this.global as unknown as Record<symbol, unknown>)[COMPAT_STATE_KEY] = box;
+    // The file's own surface objects go into the box at construction for the same reason:
+    // a `setupFiles` require('detox') must be handed this file's `device`.
+    const shared = sharedSurfaceObjects();
+    this.#surface = {
+      device: perFile(shared.device),
+      element: perFile(shared.element),
+      by: perFile(shared.by),
+      expect: perFile(shared.expect),
+      waitFor: perFile(shared.waitFor),
+    };
+    Object.assign(box.surface, this.#surface);
     // The file step's name is the path a tester recognises: relative to jest's rootDir.
     const rootDir = config.projectConfig.rootDir;
     const testPath = context.testPath;
@@ -213,18 +251,19 @@ export class DetoxCircusEnvironment extends NodeEnvironment {
       this.#openFile(box.state.session);
     }
 
-    // The surface's objects outlive a file whether or not they are globals: a later file's
-    // `require('detox')` is handed the same ones.
-    for (const value of [box.surface, ...Object.values(box.surface)]) protectFromJestCleanup(value);
+    // The shared objects behind the file's own ones outlive the file.
+    for (const value of [box.surface, ...Object.values(sharedSurfaceObjects())]) protectFromJestCleanup(value);
 
     if (this.#loaded.behavior.exposeGlobals) {
       const g = this.global as unknown as Record<string, unknown>;
-      g.device = compat.device;
-      g.element = compat.element;
-      g.by = compat.by;
-      g.waitFor = compat.waitFor;
-      g.detox = compat;
-      protectFromJestCleanup(compat);
+      const { device, element, by, waitFor } = this.#surface;
+      g.device = device;
+      g.element = element;
+      g.by = by;
+      g.waitFor = waitFor;
+      const detox = { ...compat, ...this.#surface };
+      g.detox = detox;
+      protectFromJestCleanup(detox);
       // `expect` is never shadowed — jest's own is extended on the circus `setup` event below.
     }
   }
@@ -240,6 +279,8 @@ export class DetoxCircusEnvironment extends NodeEnvironment {
     const box = compatStateBox();
     box.ambient = undefined;
     box.onCall = undefined;
+    // The file's own surface objects end with the file.
+    Object.assign(box.surface, sharedSurfaceObjects());
     await super.teardown();
   }
 
