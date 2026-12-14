@@ -7,6 +7,7 @@ npx detox build-framework-cache
 **MacOS only.**
 Builds cached versions of the Detox framework and XCUITest-runner.
 This command uses the `--detox` and `--xcuitest` flags to selectively build components. By default, both components are built.
+`detox test` runs it before every run against a local server; a component that is already built is skipped.
 
 ## Options
 

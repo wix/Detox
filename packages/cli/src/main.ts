@@ -39,6 +39,7 @@ import {
   locateBuildScripts,
   parseFrameworkCacheArgs,
   runFrameworkCacheVerb,
+  type FrameworkCacheIo,
   type FrameworkCacheVerb,
 } from './framework-cache';
 import {
@@ -89,6 +90,9 @@ passes that number to the runner as --maxWorkers. A running helper with a
 smaller pool, or from another Detox version, is restarted when it has no
 active sessions; with active sessions it is used as is and \`detox test\` prints a warning.
 
+Before a run against a local server, \`detox test\` does what
+\`detox build-framework-cache\` does; a component already built is skipped.
+
 \`detox test\` ends by naming every run it made — \`detox run <id> → <viewer URL>\` —
 and \`detox logs <id>\` reads it back as text (\`detox logs --help\`).
 
@@ -122,6 +126,19 @@ async function runTest(rest: readonly string[]): Promise<void> {
   // `DETOX_SERVER_UNREACHABLE` answer when nothing is listening.
   const clientDraft = resolved.snapshot.client as Record<string, unknown>;
   if (clientDraft.server === undefined) {
+    // A local server injects the framework from the per-user cache (macOS):
+    // build it first. A remote server (`client.server`, `DETOX_CLIENT_SERVER`)
+    // has its own.
+    if (process.platform === 'darwin') {
+      const built = await runFrameworkCacheVerb(
+        'build-framework-cache',
+        { framework: true, xcuitest: true },
+        frameworkCacheDirs(),
+        () => locateBuildScripts(__dirname),
+        frameworkCacheIo(),
+      );
+      if (built !== 0) process.exit(built);
+    }
     if (resolved.autostart === false) {
       clientDraft.server = DEFAULT_LOCAL_SERVER_URL;
       console.log(
@@ -294,13 +311,8 @@ async function runServe(verb: 'server' | 'relay', rest: readonly string[]): Prom
   });
 }
 
-async function runFrameworkCache(verb: FrameworkCacheVerb, rest: readonly string[]): Promise<void> {
-  const args = parseFrameworkCacheArgs(verb, rest);
-  if (args.help) {
-    console.log(frameworkCacheUsage(verb));
-    return;
-  }
-  const code = await runFrameworkCacheVerb(verb, args.selection, frameworkCacheDirs(), () => locateBuildScripts(__dirname), {
+function frameworkCacheIo(): FrameworkCacheIo {
+  return {
     platform: process.platform,
     runScript: (script) =>
       new Promise((resolve, reject) => {
@@ -352,7 +364,16 @@ async function runFrameworkCache(verb: FrameworkCacheVerb, rest: readonly string
       new Promise<void>((resolve) => {
         process.stdout.write(`${line}\n`, () => resolve());
       }),
-  });
+  };
+}
+
+async function runFrameworkCache(verb: FrameworkCacheVerb, rest: readonly string[]): Promise<void> {
+  const args = parseFrameworkCacheArgs(verb, rest);
+  if (args.help) {
+    console.log(frameworkCacheUsage(verb));
+    return;
+  }
+  const code = await runFrameworkCacheVerb(verb, args.selection, frameworkCacheDirs(), () => locateBuildScripts(__dirname), frameworkCacheIo());
   if (code !== 0) process.exit(code);
 }
 
