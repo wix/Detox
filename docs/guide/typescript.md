@@ -98,6 +98,8 @@ module.exports = {
 With the setup ready, you can now write Detox tests in TypeScript.
 Change file extensions from `.js` to `.ts` where appropriate, and you’re good to go.
 
+Add `detox/globals` to `compilerOptions.types` in `tsconfig.json` (or `/// <reference types="detox/globals" />` in a test file). It declares `device`, `element`, `by`, `expect` and `waitFor`, and the Detox 20 type names `Detox.NativeMatcher`, `Detox.IndexableNativeElement`, `Detox.WaitFor`, `Detox.Expect`, `Detox.ElementAttributes` and `Detox.IosElementAttributes`. `import type { Direction } from 'detox/detox'` gives the scroll direction type.
+
 ```typescript
 // highlight-next-line
 import { expect } from 'detox';
@@ -118,7 +120,7 @@ describe('Login Screen', () => {
 
 :::info
 
-Pay attention at the highlighted line above, where we import `expect` from Detox. Unfortunately, there is [an unresolved clash](https://github.com/wix/Detox/issues/2610) between Jest's `expect` and Detox's `expect` when using TypeScript. This will be fixed in the future, but for now, you need to import Detox's `expect` explicitly in case you see errors like this:
+Pay attention at the highlighted line above, where we import `expect` from Detox. Jest's `expect` and Detox's `expect` [clash in TypeScript](https://github.com/wix/Detox/issues/2610). Import Detox's `expect` explicitly when you see errors like this:
 
 ```plain text
 error TS2339: Property 'toBeVisible' does not exist on type 'JestMatchers<IndexableNativeElement>'.

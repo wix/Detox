@@ -6,7 +6,7 @@ This checklist might come in handy whenever you have to make a clean uninstallat
 
 ## Detox Framework Cache
 
-Every install of Detox also triggers a `postinstall` script in its `package.json`, which builds (or unpacks) `Detox.framework` into `~/Library/Detox`.
+Every install of Detox also triggers a `postinstall` script in its `package.json`, which builds (or unpacks) `Detox.framework` into `~/Library/Detox`; `detox test` builds it again when it is missing.
 
 You can either delete the folder manually:
 

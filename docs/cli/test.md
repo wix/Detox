@@ -20,6 +20,8 @@ DETOX_CONFIGURATION=ios.debug jest --showConfig
 
 You can freely take the CLI command it prints and run it independently, without the help of Detox CLI.
 
+When `client.server` is not set, `detox test` builds the framework cache on macOS (see [`build-framework-cache`](build-framework-cache.md)), starts or reuses the local helper, and passes `--maxWorkers <N>` to Jest unless you pass `-w, --maxWorkers` yourself (see [Parallel Test Execution](../guide/parallel-test-execution.md)).
+
 If there is a name conflict for some option (both the test runner and `detox test` have a CLI argument with the same
 name), you can pass it explicitly after the reserved `--` sequence:
 

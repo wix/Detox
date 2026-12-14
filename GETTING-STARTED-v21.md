@@ -42,7 +42,7 @@ npx -y detox@21.0.0-alpha.1 server --host 0.0.0.0 --max-pool 4
 ```
 
 Run it from `$HOME`, not inside a project. `--max-pool` = simulators at once;
-2 on a 16 GB Mac mini. Port 8080.
+4 on a 16 GB Mac mini. Port 8080.
 
 ## 3. Mac A: add the relay
 
@@ -67,6 +67,9 @@ No auth: anyone on the LAN can use it. `--token` in the full docs.
 -  'maxWorkers': process.env.CI ? maxWorkersMap[deviceType] || 1 : 1,
 +  'maxWorkers': process.env.CI ? 8 : 1,
 ```
+
+Without `CI`, `detox test` starts a local helper sized to this Mac and passes
+`--maxWorkers` to Jest itself; pass `-w <N>` to `detox test` to set it.
 
 `detox/internals` is gone:
 

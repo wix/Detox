@@ -331,7 +331,7 @@ All the listed properties vary from mandatory to strongly recommended, and below
    # … jest … --maxWorkers 2
    ```
 
-   With the local helper, `detox test` passes `--maxWorkers` to Jest itself (see [Parallel Test Execution](../guide/parallel-test-execution.md)), so the command-line `-w, --maxWorkers` is the way to set the worker count there.
+   With the local helper (no `client.server` and no `DETOX_CLIENT_SERVER`), `detox test` passes `--maxWorkers <N>` to Jest, which overrides `maxWorkers` in this file (see [Parallel Test Execution](../guide/parallel-test-execution.md)). Pass `-w, --maxWorkers <N>` to `detox test` to set it. `maxWorkers` in this file applies when `client.server` is set or `server.autostart` is `false`.
 
    Change it only if you want to change **the default value**. For instance, you could use different number of workers depending on the environment, e.g.:
 

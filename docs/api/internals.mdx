@@ -257,6 +257,8 @@ CI=true detox test -c ios.sim.release
 # jest --config e2e/jest.config.js --maxWorkers 3
 ```
 
+With the local helper, `undefined` here means `detox test` picks the worker count and pool (see [Parallel Test Execution](../guide/parallel-test-execution.md)).
+
 ### `getStatus()` \[enum]
 
 Returns one of statuses depending on what’s going with the current Detox context:
