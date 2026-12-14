@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { decideHelper, ensureLocalHelper, restartLocalHelper } from '../local-helper';
+import { decideHelper, ensureLocalHelper, helperPoolFor, machineHelperPool, restartLocalHelper } from '../local-helper';
 
 interface EnvSnapshot {
   DETOX_LOCAL_HELPER_ROOT?: string;
@@ -54,6 +54,26 @@ describe('local helper attach-or-spawn', () => {
     });
 
     await expect(restartLocalHelper(4)).rejects.toThrow(/admin status could not be verified/);
+  });
+});
+
+describe('helperPoolFor', () => {
+  const GB = 1024 ** 3;
+
+  it('takes the smaller of performance cores and memory after 4 GB at the given GB per simulator', () => {
+    expect(helperPoolFor(8, 16 * GB, 2.5)).toBe(4);
+    expect(helperPoolFor(4, 64 * GB, 2.5)).toBe(4);
+    expect(helperPoolFor(12, 32 * GB, 2.5)).toBe(11);
+    expect(helperPoolFor(12, 32 * GB, 4)).toBe(7);
+  });
+
+  it('never goes below one', () => {
+    expect(helperPoolFor(8, 4 * GB, 2.5)).toBe(1);
+  });
+
+  it('refuses a GB-per-simulator setting that is not a positive number', () => {
+    expect(() => machineHelperPool({ DETOX_LOCAL_HELPER_GB_PER_SIMULATOR: 'x' })).toThrow(/positive number/);
+    expect(() => machineHelperPool({ DETOX_LOCAL_HELPER_GB_PER_SIMULATOR: '0' })).toThrow(/positive number/);
   });
 });
 

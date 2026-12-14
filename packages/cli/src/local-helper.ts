@@ -1,8 +1,8 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { chmod, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
+import { cpus, homedir, totalmem } from 'node:os';
 import path from 'node:path';
 
 import WebSocket from 'ws';
@@ -14,6 +14,11 @@ import { UsageError } from './errors';
 
 const HELPER_ROOT_ENV = 'DETOX_LOCAL_HELPER_ROOT';
 const HELPER_TOKEN_ENV = 'DETOX_LOCAL_HELPER_TOKEN';
+const GB_PER_SIMULATOR_ENV = 'DETOX_LOCAL_HELPER_GB_PER_SIMULATOR';
+const DEFAULT_GB_PER_SIMULATOR = 2.5;
+/** Memory left to the system, the IDE and the test runner, in GB. */
+const RESERVED_GB = 4;
+const GB = 1024 ** 3;
 const COOKIE_FILE = 'server.json';
 const LOCK_FILE = 'server.lock';
 const ADMIN_STATUS_PATH = '/v1/local-helper/status';
@@ -26,7 +31,7 @@ const ADMIN_TIMEOUT_MS = 2_000;
 const SPAWN_TIMEOUT_MS = 15_000;
 const STOP_TIMEOUT_MS = 5_000;
 /** `detox server`'s own `--max-pool` default: what a helper spawned without the flag runs with. */
-export const DEFAULT_HELPER_POOL = 4;
+const DEFAULT_HELPER_POOL = 4;
 
 interface LocalHelperCookie {
   kind: 'detox-local-helper';
@@ -65,6 +70,30 @@ interface HelperPackageJson {
 
 interface NodeError {
   code?: unknown;
+}
+
+/**
+ * The local helper's default pool: one simulator per performance core, as
+ * many as fit in the machine's memory after `RESERVED_GB`, at least one.
+ */
+export function helperPoolFor(performanceCores: number, memoryBytes: number, gbPerSimulator: number): number {
+  return Math.max(1, Math.min(performanceCores, Math.floor((memoryBytes / GB - RESERVED_GB) / gbPerSimulator)));
+}
+
+/**
+ * `helperPoolFor` on this machine: performance cores from
+ * `hw.perflevel0.physicalcpu` (all logical CPUs where the key is absent),
+ * total memory, and `DETOX_LOCAL_HELPER_GB_PER_SIMULATOR` (default 2.5).
+ */
+export function machineHelperPool(env: Readonly<Record<string, string | undefined>>): number {
+  const raw = env[GB_PER_SIMULATOR_ENV];
+  const gbPerSimulator = raw === undefined || raw === '' ? DEFAULT_GB_PER_SIMULATOR : Number(raw);
+  if (!(gbPerSimulator > 0)) {
+    throw new UsageError(`${GB_PER_SIMULATOR_ENV} must be a positive number of GB — got ${JSON.stringify(raw)}`);
+  }
+  const sysctl = spawnSync('sysctl', ['-n', 'hw.perflevel0.physicalcpu'], { encoding: 'utf8' });
+  const performanceCores = Number(sysctl.stdout?.trim());
+  return helperPoolFor(performanceCores > 0 ? performanceCores : cpus().length, totalmem(), gbPerSimulator);
 }
 
 export interface LocalHelperRequest {

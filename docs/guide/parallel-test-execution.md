@@ -2,7 +2,7 @@
 
 Detox comes out of the box with multi-worker support thanks to ([Jest's feature](http://jestjs.io/docs/en/cli#maxworkers-num),  etc.).
 
-By default `detox test` will run the test runner with one worker. Worker count can be controlled by forwarding `--maxWorkers <N>` to Jest via [`detox test`](../cli/test.md).
+With the local helper, `detox test` passes `--maxWorkers <N>` to Jest and starts the helper with a pool of `N` simulators. `N` is the number of performance cores or the number of simulators that fit in memory after 4 GB, at 2.5 GB each, whichever is smaller, and at least 1. `DETOX_LOCAL_HELPER_GB_PER_SIMULATOR` sets the GB per simulator. Forward `-w, --maxWorkers <N>` via [`detox test`](../cli/test.md) to set the worker count and the pool yourself.
 
 ## Device Creation
 
