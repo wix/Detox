@@ -6,13 +6,7 @@ When `client.server` is not set, `detox test` starts a local Detox server in the
 
 ## Simulators
 
-Each worker needs its own simulator of the configured device type.
-The pool creates a simulator of that type only when none exists, so create one per worker before the run:
-
-```bash
-xcrun simctl list runtimes
-xcrun simctl create "iPhone 17 Pro" com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro <runtime>
-```
-
-Repeat `xcrun simctl create` until there is one simulator of that type per worker, or pass a smaller `-w` to `detox test`.
-A worker without a free simulator fails with `DETOX_POOL_EXHAUSTED`.
+Each worker gets its own simulator of the configured device type.
+The pool takes a free simulator of that type, and creates a new one when all of them are busy, up to the pool size.
+A device query by `id`, or by a `name` other than the device type, uses only the simulators that match it.
+A worker that finds the pool full fails with `DETOX_POOL_EXHAUSTED`.
