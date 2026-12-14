@@ -1,7 +1,7 @@
 {
   "name": "@jensoft-net/detox",
   "description": "E2E tests and automation for mobile",
-  "version": "21.0.0-alpha.2",
+  "version": "21.0.0-alpha.3",
   "bin": "local-cli/cli.js",
   "files": [
     "detox-native",
