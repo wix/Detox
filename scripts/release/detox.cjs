@@ -17,6 +17,8 @@ module.exports = {
         'LICENSE',
         'index.js',
         'index.d.ts',
+        'detox.d.ts',
+        'globals.d.ts',
         'client.js',
         'server.js',
         'local-cli/cli.js',

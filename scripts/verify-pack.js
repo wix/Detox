@@ -307,7 +307,9 @@ try {
   fs.writeFileSync(
     path.join(project, 'consumer.ts'),
     [
+      '/// <reference types="detox/globals" />',
       "import * as detox from 'detox';",
+      "import type { Direction } from 'detox/detox';",
       "import { connect } from 'detox/client';",
       "import { createServer } from 'detox/server';",
       "import { expect } from '@jest/globals';",
@@ -325,6 +327,23 @@ try {
       '  expect(2 + 2).toBe(4);',
       '}',
       'void jestMatcherProbe;',
+      '// The Detox 20 type names: the `Detox` namespace from `detox/globals`',
+      '// and `Direction` from `detox/detox`.',
+      'async function v20TypesProbe(',
+      '  matcher: Detox.NativeMatcher,',
+      '  target: Detox.IndexableNativeElement,',
+      '  direction: Direction,',
+      '): Promise<void> {',
+      '  const expectation: Detox.Expect = detox.expect(target);',
+      '  const clause: Detox.Expect<Detox.WaitFor> = detox.waitFor(target);',
+      '  const waiting: Detox.WaitFor = clause.toBeVisible();',
+      '  await expectation.not.toExist();',
+      '  await waiting.whileElement(matcher).scroll(100, direction);',
+      '  const attrs = (await target.getAttributes()) as Detox.IosElementAttributes;',
+      '  const shared: Detox.ElementAttributes = attrs;',
+      '  void shared.label; void attrs.date; void attrs.frame.width;',
+      '}',
+      'void v20TypesProbe;',
       '',
     ].join('\n'),
   );
@@ -339,7 +358,7 @@ try {
     ],
     { cwd: project },
   );
-  console.log('verify-pack types probe: a nodenext TS consumer resolves all four doors');
+  console.log('verify-pack types probe: a nodenext TS consumer resolves all four doors and the Detox 20 type names');
   console.log(`verify-pack: PASS (${path.basename(tarball)})`);
 } finally {
   fs.rmSync(packDest, { recursive: true, force: true });
