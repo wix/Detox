@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { DeviceInfo } from '../SimulatorOps';
 
+import { DevicePoolExhaustedError } from '@detox-remote/core';
 import { DevicePool } from '../DevicePool';
 import { iosPool, testLog } from './_harness';
 import type {
@@ -96,11 +97,9 @@ async function rejectionOf(promise: Promise<unknown>): Promise<CodedRejection> {
 describe('DevicePool.allocate', () => {
   /**
    * @issue DTX-6225
-   * Spec 002's dialect: when every matching device is busy, the answer is an
-   * instant typed refusal naming the holders — never a look-alike simulator
-   * created on the side (which could answer a `byId` query with a different
-   * device and grows the fleet monotonically, since completed creations are
-   * never deleted).
+   * Spec 002's dialect: when every matching device is busy and the query
+   * cannot create one (here: no creatable device type), the answer is an
+   * instant typed refusal naming the holders.
    */
   it('refuses instantly when every matching device is busy, naming the holder', async () => {
     const { simulatorOps } = fakeSimulatorOps({ devices: [device('iPhone 17', 'udid-a')] });
@@ -112,6 +111,51 @@ describe('DevicePool.allocate', () => {
     const holders = err.details?.holders ?? [];
     expect(holders).toHaveLength(1);
     expect(holders[0].allocationId).toBe(first.allocationId);
+    expect(pool.busyCount).toBe(1);
+  });
+
+  /**
+   * @issue DTX-6225
+   * Parallelism follows `--max-pool`, not the number of simulators that
+   * already exist: a creatable query whose matches are all busy gets one more
+   * simulator of its type, until the cap.
+   */
+  it('grows a creatable query up to --max-pool when every match is busy', async () => {
+    const { simulatorOps } = fakeSimulatorOps({
+      devices: [device('iPhone 17', 'udid-a')],
+      creatable: {
+        deviceTypeIdentifier: 'com.apple.CoreSimulator.SimDeviceType.iPhone-17',
+        runtime: { identifier: 'com.apple.CoreSimulator.SimRuntime.iOS-26-5', name: 'iOS 26.5', version: '26.5' },
+      },
+    });
+    const pool = poolOf(simulatorOps, 3);
+    const query = { byType: 'iPhone 17' };
+
+    const allocations = await Promise.all(
+      [1, 2, 3].map(() => pool.allocate({ allocationId: nextAllocationId(), query })),
+    );
+    expect(new Set(allocations.map((a) => a.udid)).size).toBe(3);
+    expect(allocations.filter((a) => a.created)).toHaveLength(2);
+
+    const err = await rejectionOf(pool.allocate({ allocationId: nextAllocationId(), query }));
+    expect(err).toBeInstanceOf(DevicePoolExhaustedError);
+    expect(err.message).toContain('All 3 device slots are taken');
+    expect(err.details?.holders).toHaveLength(3);
+  });
+
+  it('keeps refusing a byId query whose device is busy, even under the cap', async () => {
+    const { simulatorOps } = fakeSimulatorOps({
+      devices: [device('iPhone 17', 'udid-a')],
+      creatable: {
+        deviceTypeIdentifier: 'com.apple.CoreSimulator.SimDeviceType.iPhone-17',
+        runtime: { identifier: 'com.apple.CoreSimulator.SimRuntime.iOS-26-5', name: 'iOS 26.5', version: '26.5' },
+      },
+    });
+    const pool = poolOf(simulatorOps, 3);
+
+    await pool.allocate({ allocationId: nextAllocationId(), query: { byId: 'udid-a' } });
+    const err = await rejectionOf(pool.allocate({ allocationId: nextAllocationId(), query: { byId: 'udid-a' } }));
+    expect(err.message).toContain('is busy');
     expect(pool.busyCount).toBe(1);
   });
 

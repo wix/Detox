@@ -409,31 +409,7 @@ export class DevicePool {
       const creatable = await this._creatable(args);
       if (!creatable) throw this._refuseNoMatch(args);
       this._requireCapacity();
-      this._makeRoom();
-      const { model } = creatable;
-      const udid = await this._createWithRollback({
-        name: model,
-        deviceTypeIdentifier: creatable.deviceTypeIdentifier,
-        runtimeIdentifier: creatable.runtime.identifier,
-        signal,
-      });
-      return this._claim({
-        allocationId,
-        udid,
-        device: {
-          udid,
-          name: model,
-          state: 'Shutdown',
-          type: creatable.deviceTypeIdentifier,
-          os: {
-            identifier: creatable.runtime.identifier,
-            version: creatable.runtime.version,
-            name: creatable.runtime.name,
-            platform: 'iOS',
-          },
-        },
-        created: true,
-      });
+      return this._createAndClaim(allocationId, creatable, signal);
     }
 
     this._requireCapacity();
@@ -454,7 +430,12 @@ export class DevicePool {
       return this._claim({ allocationId, udid: pick.udid, device: pick, created: false });
     }
 
-    // @issue DTX-6225: every match held or mid-unwind refuses instantly and typed, never a created sibling.
+    // @issue DTX-6225: every match is taken but the pool is under --max-pool:
+    // a creatable query gets one more simulator of its type. A query that
+    // cannot create (byId, a byName other than the model) refuses typed.
+    const creatable = await this._creatable(args);
+    if (creatable) return this._createAndClaim(allocationId, creatable, signal);
+
     // @issue DTX-6224: DETOX_POOL_EXHAUSTED stays even when every match is unknown; the message must not say "busy".
     const unknown = devices.filter((d) => this._unknown.has(d.udid)).map((d) => d.udid);
     const otherwiseUnavailable = devices.length - unknown.length;
@@ -466,6 +447,34 @@ export class DevicePool {
             (unknown.length > 0 ? ` (${unknown.length} of them in an unknown state)` : ''),
       unknown,
     );
+  }
+
+  /** Creates one simulator of the creatable type and claims it; the caller has checked capacity. */
+  private async _createAndClaim(
+    allocationId: string,
+    creatable: CreatableDevice,
+    signal?: AbortSignal,
+  ): Promise<AllocateResult> {
+    this._makeRoom();
+    const { model, deviceTypeIdentifier, runtime } = creatable;
+    const udid = await this._createWithRollback({
+      name: model,
+      deviceTypeIdentifier,
+      runtimeIdentifier: runtime.identifier,
+      signal,
+    });
+    return this._claim({
+      allocationId,
+      udid,
+      device: {
+        udid,
+        name: model,
+        state: 'Shutdown',
+        type: deviceTypeIdentifier,
+        os: { identifier: runtime.identifier, version: runtime.version, name: runtime.name, platform: 'iOS' },
+      },
+      created: true,
+    });
   }
 
   /**
