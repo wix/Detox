@@ -84,7 +84,8 @@ try {
   // credentials and cache from it, and the package declares a dependency, so
   // this install resolves through the registry the way a user's does. The
   // scratch HOME below fences the one command that reads the cache path.
-  run('npm', ['install', tarball, '--no-audit', '--no-fund'], {
+  // Installed under the name `detox`, the way consumers alias the scoped package.
+  run('npm', ['install', `detox@file:${tarball}`, '--no-audit', '--no-fund'], {
     cwd: project,
     env: { ...process.env, DETOX_DISABLE_POSTINSTALL: '1' },
   });
