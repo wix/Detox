@@ -29,7 +29,7 @@ import { runRelayCli, reportRelayCliError, RelayCliError } from 'detox-relay';
 import { ConfigError, UsageError } from './errors';
 import { resolveRun, resolveServing } from './resolve';
 import { writeSnapshotFile, deleteSnapshotFile } from './io';
-import { ensureLocalHelper, readLocalHelperAddress, restartLocalHelper } from './local-helper';
+import { DEFAULT_HELPER_POOL, ensureLocalHelper, readLocalHelperAddress, restartLocalHelper } from './local-helper';
 import { runLogs } from './logs';
 import { formatRunLines, readRunRows } from './run-lines';
 import {
@@ -48,6 +48,7 @@ import {
   buildRunnerEnv,
   serverSectionToArgs,
   collectBuildCommands,
+  readMaxWorkers,
   SERVER_FLAGS,
   RELAY_FLAGS,
   SERVER_SETTING_FLAGS,
@@ -80,7 +81,10 @@ file up to <n> more times (env mirror: DETOX_RETRIES). It needs
 
 \`detox test\` starts or attaches to a detached local helper when
 \`client.server\` is absent. Set \`server.autostart: false\` to keep the
-explicit-server path at ws://127.0.0.1:8080.
+explicit-server path at ws://127.0.0.1:8080. The helper's pool is the
+runner's -w/--maxWorkers. A running helper with a smaller pool, or from
+another Detox version, is restarted when it has no active sessions; with
+active sessions it is used as is and \`detox test\` prints a warning.
 
 \`detox test\` ends by naming every run it made — \`detox run <id> → <viewer URL>\` —
 and \`detox logs <id>\` reads it back as text (\`detox logs --help\`).
@@ -108,6 +112,7 @@ async function runTest(rest: readonly string[]): Promise<void> {
   });
   for (const warning of resolved.warnings) console.warn(`detox: ${warning}`);
 
+  const invocation = buildRunnerInvocation(resolved.runnerArgs, split.forwarded);
   // No `client.server` now means the post-alpha helper path (spec 011).
   // `server.autostart: false` keeps the alpha explicit-server behavior
   // forever, including the no-preflight dial and the runner's own typed
@@ -121,8 +126,13 @@ async function runTest(rest: readonly string[]): Promise<void> {
           'Start one with `detox server`, or point client.server at a remote one.',
       );
     } else {
-      clientDraft.server = await ensureLocalHelper();
-      console.log(`detox test: using local helper at ${String(clientDraft.server)}`);
+      const helper = await ensureLocalHelper({
+        maxPool: readMaxWorkers(invocation.argv).workers,
+        spawnPool: DEFAULT_HELPER_POOL,
+      });
+      if (helper.warning !== undefined) console.warn(`detox test: ${helper.warning}`);
+      clientDraft.server = helper.url;
+      console.log(`detox test: using local helper at ${helper.url} (pool ${String(helper.maxPool)})`);
     }
   }
 
@@ -138,7 +148,6 @@ async function runTest(rest: readonly string[]): Promise<void> {
   // window must not leave a token-bearing file behind.
   process.on('exit', () => deleteSnapshotFile(snapshotPath));
 
-  const invocation = buildRunnerInvocation(resolved.runnerArgs, split.forwarded);
   const child = spawn(invocation.command, invocation.argv, {
     cwd: process.cwd(),
     env: buildRunnerEnv({
@@ -236,7 +245,7 @@ async function runServe(verb: 'server' | 'relay', rest: readonly string[]): Prom
         `detox server --restart manages the detached local helper; ${conflicting} starts an operator-owned server. Use one mode at a time.`,
       );
     }
-    const restarted = await restartLocalHelper();
+    const restarted = await restartLocalHelper(DEFAULT_HELPER_POOL);
     if (restarted.replacedActiveSessions > 0) {
       console.log(
         `detox server --restart: replaced a helper with ${String(restarted.replacedActiveSessions)} active session(s)/holder(s).`,

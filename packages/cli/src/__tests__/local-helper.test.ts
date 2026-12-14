@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { ensureLocalHelper, restartLocalHelper } from '../local-helper';
+import { decideHelper, ensureLocalHelper, restartLocalHelper } from '../local-helper';
 
 interface EnvSnapshot {
   DETOX_LOCAL_HELPER_ROOT?: string;
@@ -39,7 +39,7 @@ describe('local helper attach-or-spawn', () => {
       startedAt: new Date().toISOString(),
     });
 
-    await expect(ensureLocalHelper()).rejects.toThrow(/pid .*alive.*does not answer/s);
+    await expect(ensureLocalHelper({ spawnPool: 4 })).rejects.toThrow(/pid .*alive.*does not answer/s);
   });
 
   it('restart refuses when the cookie pid is live but helper admin ownership cannot be verified', async () => {
@@ -53,7 +53,34 @@ describe('local helper attach-or-spawn', () => {
       startedAt: new Date().toISOString(),
     });
 
-    await expect(restartLocalHelper()).rejects.toThrow(/admin status could not be verified/);
+    await expect(restartLocalHelper(4)).rejects.toThrow(/admin status could not be verified/);
+  });
+});
+
+describe('decideHelper', () => {
+  const running = { maxPool: 4, detoxVersion: '21.0.0' };
+
+  it('attaches when the version matches and the pool is large enough or not asked for', () => {
+    expect(decideHelper(running, { detoxVersion: '21.0.0' }, 2)).toEqual({ action: 'attach' });
+    expect(decideHelper(running, { maxPool: 4, detoxVersion: '21.0.0' }, 2)).toEqual({ action: 'attach' });
+    expect(decideHelper(running, { maxPool: 2, detoxVersion: '21.0.0' }, 2)).toEqual({ action: 'attach' });
+  });
+
+  it('restarts an idle helper whose pool is smaller than asked', () => {
+    expect(decideHelper(running, { maxPool: 6, detoxVersion: '21.0.0' }, 0)).toMatchObject({
+      action: 'restart',
+      reason: expect.stringMatching(/pool is 4.*asks for 6/),
+    });
+  });
+
+  it('restarts an idle helper from another Detox version, including one that recorded none', () => {
+    expect(decideHelper(running, { detoxVersion: '21.0.1' }, 0).action).toBe('restart');
+    expect(decideHelper({ maxPool: 4 }, { detoxVersion: '21.0.1' }, 0).action).toBe('restart');
+  });
+
+  it('keeps a mismatched helper with a warning while it has sessions or its status is unknown', () => {
+    expect(decideHelper(running, { maxPool: 6, detoxVersion: '21.0.0' }, 1).action).toBe('warn');
+    expect(decideHelper(running, { detoxVersion: '21.0.1' }, undefined).action).toBe('warn');
   });
 });
 

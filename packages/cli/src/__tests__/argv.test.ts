@@ -18,6 +18,7 @@ import {
   buildRunnerEnv,
   buildRunnerInvocation,
   collectBuildCommands,
+  readMaxWorkers,
   refuseUnknownFlags,
   RELAY_FLAGS,
   SERVER_FLAGS,
@@ -307,5 +308,23 @@ describe('collectBuildCommands', () => {
     );
     expect(() => collectBuildCommands([{ name: 'a' }], CONFIG_PATH)).toThrow(/`build`/);
     expect(() => collectBuildCommands([{ name: 'a' }], CONFIG_PATH)).toThrow(CONFIG_PATH);
+  });
+});
+
+describe('readMaxWorkers', () => {
+  it('reads -w and --maxWorkers in both spellings, the last one winning', () => {
+    expect(readMaxWorkers(['-w', '3'])).toEqual({ present: true, workers: 3 });
+    expect(readMaxWorkers(['--maxWorkers=2', 'e2e/a.test.js', '-w=5'])).toEqual({ present: true, workers: 5 });
+    expect(readMaxWorkers(['--max-workers', '6'])).toEqual({ present: true, workers: 6 });
+  });
+
+  it('reports a non-numeric value as present without a worker count', () => {
+    expect(readMaxWorkers(['--maxWorkers', '50%'])).toEqual({ present: true, workers: undefined });
+    expect(readMaxWorkers(['-w', '0'])).toEqual({ present: true, workers: undefined });
+  });
+
+  it('ignores tokens after -- and argv without the flag', () => {
+    expect(readMaxWorkers(['--', '-w', '3'])).toEqual({ present: false, workers: undefined });
+    expect(readMaxWorkers(['--bail'])).toEqual({ present: false, workers: undefined });
   });
 });

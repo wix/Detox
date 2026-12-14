@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { chmod, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
@@ -25,6 +25,8 @@ const PROBE_TIMEOUT_MS = 2_000;
 const ADMIN_TIMEOUT_MS = 2_000;
 const SPAWN_TIMEOUT_MS = 15_000;
 const STOP_TIMEOUT_MS = 5_000;
+/** `detox server`'s own `--max-pool` default: what a helper spawned without the flag runs with. */
+export const DEFAULT_HELPER_POOL = 4;
 
 interface LocalHelperCookie {
   kind: 'detox-local-helper';
@@ -33,6 +35,10 @@ interface LocalHelperCookie {
   protocol: number;
   token: string;
   serverVersion?: string;
+  /** The `detox` package version of the install the helper was spawned from. */
+  detoxVersion?: string;
+  /** The helper's `--max-pool`. */
+  maxPool?: number;
   startedAt: string;
 }
 
@@ -53,19 +59,94 @@ interface HelperPaths {
   lockPath: string;
 }
 
+interface HelperPackageJson {
+  version: string;
+}
+
 interface NodeError {
   code?: unknown;
 }
 
-export async function ensureLocalHelper(signal?: AbortSignal): Promise<string> {
+export interface LocalHelperRequest {
+  /** The pool this run needs; `undefined` accepts any running helper. */
+  maxPool?: number;
+  /** The pool a newly spawned helper gets. */
+  spawnPool: number;
+}
+
+export interface LocalHelperLease {
+  url: string;
+  /** The pool of the helper this run uses. */
+  maxPool: number;
+  /** Set when a running helper does not fit the request and is used as is. */
+  warning?: string;
+}
+
+export interface HelperIdentity {
+  /** The helper's pool (`undefined`: the server default); in a request, `undefined` accepts any pool. */
+  maxPool?: number;
+  detoxVersion?: string;
+}
+
+export interface HelperDecision {
+  action: 'attach' | 'restart' | 'warn';
+  /** Why the running helper does not fit; set unless `attach`. */
+  reason?: string;
+}
+
+/**
+ * Whether a running, protocol-compatible helper serves this run. A helper
+ * from another Detox version, or with a smaller pool than the run asks for,
+ * is restarted when it has no active sessions (`activeSessions === 0`), and
+ * kept with a warning otherwise.
+ */
+export function decideHelper(
+  running: HelperIdentity,
+  wanted: HelperIdentity,
+  activeSessions: number | undefined,
+): HelperDecision {
+  let reason: string | undefined;
+  if (running.detoxVersion !== wanted.detoxVersion) {
+    reason = `it runs Detox ${running.detoxVersion ?? '(version not recorded)'}, this CLI is ${wanted.detoxVersion}`;
+  } else if (wanted.maxPool !== undefined && (running.maxPool ?? DEFAULT_HELPER_POOL) < wanted.maxPool) {
+    reason = `its pool is ${String(running.maxPool ?? DEFAULT_HELPER_POOL)}, this run asks for ${String(wanted.maxPool)}`;
+  }
+  if (reason === undefined) return { action: 'attach' };
+  return { action: activeSessions === 0 ? 'restart' : 'warn', reason };
+}
+
+export async function ensureLocalHelper(request: LocalHelperRequest, signal?: AbortSignal): Promise<LocalHelperLease> {
   return withHelperLock(signal, async (paths) => {
     const existing = await readCookie(paths.cookiePath);
     if (existing !== undefined && isPidAlive(existing.pid)) {
       const status = await fetchHelperStatus(existing, signal).catch(() => undefined);
       const info = await probeServerInfo(existing.url, signal).catch(() => undefined);
       if (info !== undefined) {
-        if (info.protocol === PROTOCOL_VERSION) return existing.url;
-        await retireIncompatibleHelper(existing, info, status, signal);
+        if (info.protocol === PROTOCOL_VERSION) {
+          const lease = { url: existing.url, maxPool: existing.maxPool ?? DEFAULT_HELPER_POOL };
+          const decision = decideHelper(
+            existing,
+            { maxPool: request.maxPool, detoxVersion: detoxVersion() },
+            status?.activeSessions,
+          );
+          if (decision.action === 'attach') return lease;
+          const retired =
+            decision.action === 'restart' && (await postHelperRetire(existing, signal).catch(() => false));
+          if (!retired) {
+            return {
+              ...lease,
+              warning:
+                `using the local helper at ${existing.url} as is: ${String(decision.reason)}, and ` +
+                (status === undefined || status.activeSessions === 0
+                  ? 'it could not be restarted. '
+                  : `it has ${String(status.activeSessions)} active session(s). `) +
+                'Run `detox server --restart` when it is idle.',
+            };
+          }
+          await waitForPidExit(existing.pid, signal);
+        } else {
+          await retireIncompatibleHelper(existing, info, status, signal);
+        }
       } else if (status !== undefined) {
         await retireUnreachableOwnedHelper(existing, status, signal);
       } else {
@@ -77,8 +158,9 @@ export async function ensureLocalHelper(signal?: AbortSignal): Promise<string> {
       }
     }
 
-    const fresh = await spawnHelper(paths.cookiePath, signal);
-    return fresh.url;
+    const pool = request.maxPool ?? request.spawnPool;
+    const fresh = await spawnHelper(paths.cookiePath, pool, signal);
+    return { url: fresh.url, maxPool: pool };
   });
 }
 
@@ -99,7 +181,7 @@ export async function readLocalHelperAddress(): Promise<LocalHelperAddress | und
   return { url: existing.url };
 }
 
-export async function restartLocalHelper(signal?: AbortSignal): Promise<{ url: string; replacedActiveSessions: number }> {
+export async function restartLocalHelper(maxPool: number, signal?: AbortSignal): Promise<{ url: string; replacedActiveSessions: number }> {
   return withHelperLock(signal, async (paths) => {
     let replacedActiveSessions = 0;
     const existing = await readCookie(paths.cookiePath);
@@ -116,7 +198,7 @@ export async function restartLocalHelper(signal?: AbortSignal): Promise<{ url: s
       await waitForPidExit(existing.pid, signal);
     }
     await removeCookie(paths.cookiePath);
-    const fresh = await spawnHelper(paths.cookiePath, signal);
+    const fresh = await spawnHelper(paths.cookiePath, maxPool, signal);
     return { url: fresh.url, replacedActiveSessions };
   });
 }
@@ -377,10 +459,15 @@ function isHelperStatus(value: unknown): value is HelperStatus {
   );
 }
 
-async function spawnHelper(cookiePath: string, signal: AbortSignal | undefined): Promise<LocalHelperCookie> {
+async function spawnHelper(
+  cookiePath: string,
+  maxPool: number,
+  signal: AbortSignal | undefined,
+): Promise<LocalHelperCookie> {
   signal?.throwIfAborted();
   const token = randomBytes(32).toString('hex');
-  const child = spawn(process.execPath, [serverCliPath(), '--port', '0', '--host', '127.0.0.1'], {
+  const args = [serverCliPath(), '--port', '0', '--host', '127.0.0.1', '--max-pool', String(maxPool)];
+  const child = spawn(process.execPath, args, {
     cwd: process.cwd(),
     detached: true,
     env: helperEnv(token),
@@ -405,6 +492,8 @@ async function spawnHelper(cookiePath: string, signal: AbortSignal | undefined):
       protocol: PROTOCOL_VERSION,
       token,
       serverVersion: ready.serverVersion,
+      detoxVersion: detoxVersion(),
+      maxPool,
       startedAt: new Date().toISOString(),
     };
     await writeCookie(cookiePath, cookie);
@@ -431,6 +520,12 @@ function serverCliPath(): string {
     throw new UsageError(`detox local helper: server CLI was not built at ${candidates[0]}`);
   }
   return found;
+}
+
+/** The `detox` package version of the install whose server CLI the helper runs. */
+function detoxVersion(): string {
+  const manifest = path.resolve(serverCliPath(), '../../../package.json');
+  return (JSON.parse(readFileSync(manifest, 'utf8')) as HelperPackageJson).version;
 }
 
 // The developer's own shell must not leak a setting into the helper's spawn.

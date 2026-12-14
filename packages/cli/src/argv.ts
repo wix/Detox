@@ -126,6 +126,32 @@ export function buildRunnerInvocation(
   return { command, argv };
 }
 
+export interface MaxWorkersArg {
+  present: boolean;
+  workers?: number;
+}
+
+const MAX_WORKERS_FLAGS = new Set(['-w', '--maxWorkers', '--max-workers']);
+
+/**
+ * The jest worker count a runner argv asks for (`-w N`, `--maxWorkers N`,
+ * or the `=N` forms), last one winning, tokens after `--` not read.
+ * `present` is true for any such flag; `workers` only for a whole positive
+ * number (not for jest's `50%` form).
+ */
+export function readMaxWorkers(argv: readonly string[]): MaxWorkersArg {
+  let raw: string | undefined;
+  let present = false;
+  for (let i = 0; i < argv.length && argv[i] !== '--'; i++) {
+    const [flag, inline] = argv[i].split(/=(.*)/s, 2);
+    if (!MAX_WORKERS_FLAGS.has(flag)) continue;
+    present = true;
+    raw = inline ?? argv[++i];
+  }
+  const workers = raw !== undefined && /^\d+$/.test(raw) && Number(raw) > 0 ? Number(raw) : undefined;
+  return { present, workers };
+}
+
 /** @issue DTX-5010: a non-scalar value renders as one lossless JSON token — no sane single-token rendering exists. */
 function renderTokenValue(value: unknown): string {
   if (typeof value === 'string') return value;
