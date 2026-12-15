@@ -102,6 +102,12 @@ Without `CI`, `detox test` starts a local helper sized to this Mac and passes
 `testEnvironment`, `globalSetup`, `globalTeardown`,
 `reporters: ['detox/runners/jest/reporter']` — unchanged.
 
+`detox test --retries` needs the Detox Jest runner:
+
+```diff
++  'runner': 'detox/runners/jest/runner',
+```
+
 `testEnvironmentOptions.eventListeners` is not read in v21. Entries there are
 dead but harmless; `jest-allure2-reporter` goes quiet with them.
 

@@ -71,6 +71,7 @@ module.exports = {
   testMatch: ['<rootDir>/e2e/**/*.test.ts'], // (2)
   testTimeout: 120000,
   maxWorkers: 1,
+  runner: 'detox/runners/jest/runner',
   globalSetup: 'detox/runners/jest/globalSetup',
   globalTeardown: 'detox/runners/jest/globalTeardown',
   reporters: ['detox/runners/jest/reporter'],
