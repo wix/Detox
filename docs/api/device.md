@@ -160,26 +160,15 @@ await device.launchApp({userActivity: activity, newInstance: false}); //Reuse ex
 
 Read more in [here](../guide/mocking-user-activity.md). Go back to subsection 1 to read about the full effect of the `newInstance` argument.
 
-#### 6. `resetAppState`—Reset App State Before Launching
+#### 6. `delete`—Delete and Reinstall Application Before Launching
 
-Resets the app's state before launching.
-
-Uninstalls and reinstalls the app to restore a clean state.
-
-```js
-await device.launchApp({resetAppState: true});
-```
-
-#### 7. `delete`—Delete and Reinstall Application Before Launching
-
-Uninstalls the app and then reinstalls it before launching. Slower than `resetAppState`,
-but guarantees a completely fresh install of the app and all its data.
+Uninstalls the app and then reinstalls it before launching. This gives a fresh install of the app and all its data.
 
 ```js
 await device.launchApp({delete: true});
 ```
 
-#### 8. `launchArgs`—Additional Process Launch Arguments
+#### 7. `launchArgs`—Additional Process Launch Arguments
 
 Launches the app on the device with on-site, user-specified launch arguments:
 
@@ -194,15 +183,7 @@ await device.launchApp({
 
 This is the most explicit and straightforward way of setting launch arguments. Refer to the [launch arguments guide](../guide/launch-args.md) for a complete overview on app launch arguments.
 
-#### 9. `disableTouchIndicators`—Disable Touch Indicators
-
-Disables touch indicators. Default is `false`.
-
-```js
-await device.launchApp({disableTouchIndicators: true});
-```
-
-#### 10. `languageAndLocale`—Launch with a Specific Language and/or Local
+#### 8. `languageAndLocale`—Launch with a Specific Language and/or Local
 
 Launch the app with a specific system language
 
@@ -239,7 +220,7 @@ describe.each([
 });
 ```
 
-#### 11. `detoxEnableSynchronization`—Initialize Detox with synchronization enabled or disabled at app launch
+#### 9. `detoxEnableSynchronization`—Initialize Detox with synchronization enabled or disabled at app launch
 
 Launches the app with the synchronization mechanism enabled or disabled. Useful if the app cannot be synchronized during the launch process. Synchronization can later be enabled using `device.enableSynchronization()`.
 
@@ -250,7 +231,7 @@ await device.launchApp({
 });
 ```
 
-#### 12. `detoxURLBlacklistRegex`—Initialize the URL Blacklist at app launch
+#### 10. `detoxURLBlacklistRegex`—Initialize the URL Blacklist at app launch
 
 Launches the app with a URL blacklist to disable network synchronization on certain endpoints.
 Useful if the app makes frequent network calls to blacklisted endpoints upon startup.
@@ -281,34 +262,9 @@ await device.launchApp({
 });
 ```
 
-#### 13. `detoxDisableWebKitSecurity`—Disable WebKit Security
-
-Disables WebKit security. Default is `false`.
-
-This is useful for testing web views with iframes that loads CORS-protected content.
-
-:::caution Important
-
-Some pages may not load correctly when WebKit security is disabled (for example, PCI DSS-compliant pages).
-Disabling WebKit security may cause errors when loading pages that have strict security policies.
-
-:::
-
-```js
-await device.launchApp({
-  launchArgs: { detoxDisableWebKitSecurity: true }
-});
-```
-
 ### `device.terminateApp()`
 
-By default, `terminateApp()` with no params will terminate the app file defined in the current [`configuration`](../config/overview.mdx).
-
-To terminate another app, specify its bundle id
-
-```js
-await device.terminateApp('other.bundle.id');
-```
+Terminates the current app, defined in the current [`configuration`](../config/overview.mdx).
 
 ### `device.sendToHome()`
 
@@ -350,9 +306,9 @@ To uninstall another app, specify its bundle id
 await device.uninstallApp('other.bundle.id');
 ```
 
-### `device.openURL({url, sourceApp[optional]})`
+### `device.openURL({url})`
 
-Mock opening the app from URL. `sourceApp` is an optional parameter to specify source application bundle id.
+Mock opening the app from URL.
 
 Read more in [Mocking Open with URL](../guide/mocking-open-with-url.md) section.
 Check out Detox’s [own test suite](https://github.com/wix/Detox/tree/a9a09246c05733f6b91cfcc0dba05a4714abca92/detox/test/e2e/15.urls.test.js)
@@ -369,14 +325,6 @@ Check out Detox’s [own test suite](https://github.com/wix/Detox/tree/a9a09246c
 Mock handling of received user activity when app is in foreground.
 Read more in [Mocking User Activity](../guide/mocking-user-activity.md) section.
 Check out Detox’s [own test suite](https://github.com/wix/Detox/tree/a9a09246c05733f6b91cfcc0dba05a4714abca92/detox/test/e2e/18.user-activities.test.js)
-
-### `device.setOrientation(orientation)`
-
-Takes `"portrait"` or `"landscape"` and rotates the device to the given orientation.
-
-**Note:** Setting device orientation is only supported for iPhone devices, or for apps declared as requiring full screen on iPad. For all other cases, the current test will be failed.
-
-Check out Detox’s [own test suite.](https://github.com/wix/Detox/tree/a9a09246c05733f6b91cfcc0dba05a4714abca92/detox/test/e2e/06.device-orientation.test.js)
 
 ### `device.setLocation(lat, lon)`
 
@@ -413,7 +361,7 @@ await device.enableSynchronization();
 
 ### `device.setURLBlacklist([urls])`
 
-Exclude synchronization with respect to network activity (i.e. don’t wait for network to go idle before moving forward in the test execution) according to **specific** endpoints, denoted as URL reg-exp’s. To disable endpoints at initialization, pass in the black-list as an [app-launch argument](../guide/launch-args.md) named `detoxURLBlacklistRegex` (as explained [here](#12-detoxurlblacklistregexinitialize-the-url-blacklist-at-app-launch)).
+Exclude synchronization with respect to network activity (i.e. don’t wait for network to go idle before moving forward in the test execution) according to **specific** endpoints, denoted as URL reg-exp’s. To disable endpoints at initialization, pass in the black-list as an [app-launch argument](../guide/launch-args.md) named `detoxURLBlacklistRegex` (as explained [here](#10-detoxurlblacklistregexinitialize-the-url-blacklist-at-app-launch)).
 
 Accepts an array of strings or `RegExp` objects (or a mix of both). Only the `i`, `m`, and `s` flags are supported for `RegExp`; using `g`, `y`, `d`, `u`, or `v` will throw a `TypeError`.
 
@@ -423,23 +371,6 @@ await device.setURLBlacklist([/.*127\.0\.0\.1.*/, /.*my\.ignored\.endpoint.*/i])
 
 // Using plain strings:
 await device.setURLBlacklist(['.*127.0.0.1.*', '.*my.ignored.endpoint.*']);
-```
-
-### `device.resetAppState([...bundleIds])`
-
-Restores the app to a clean state.
-
-Detox uninstalls and installs your app again to achieve a clean state.
-
-```js
-// Reset current app state
-await device.resetAppState();
-
-// Reset specific app state
-await device.resetAppState('com.example.app');
-
-// Reset multiple apps
-await device.resetAppState('com.app1', 'com.app2');
 ```
 
 ### `device.resetContentAndSettings()`
@@ -460,57 +391,6 @@ if (device.getPlatform() === 'ios') {
   await expect(loopSwitch).toHaveValue('1');
 }
 ```
-
-### `device.tap(point)`
-
-Perform a tap at arbitrary coordinates on the device's screen.
-
-#### tap parameters
-
-- `point` — Coordinates in the element's coordinate space (default value: `{x: 100, y: 100}`) <br/>
-
-#### tap examples
-
-```js
-
-await device.tap();
-await device.tap({ x: 100, y: 150 });
-
-```
-
-### `device.longPress(point, duration)`
-
-Perform a long press at arbitrary coordinates on the device's screen. Custom press duration if needed.
-
-#### longPress parameters
-
-- `point` — Coordinates in the element's coordinate space (default value: `{x: 100, y: 100}`) <br/>
-- `duration` — Custom press duration time, in milliseconds. (default value: 1000 milliseconds) <br/>
-
-#### longPress examples
-
-```js
-
-await device.longPress();
-await device.longPress({ x: 100, y: 150 }, 2000);
-await device.longPress({ x: 100, y: 150 });
-await device.longPress(2000);
-
-```
-
-### `device.generateViewHierarchyXml([shouldInjectTestIds])`
-
-Generates a view hierarchy XML of the currently opened application. The XML is returned as a string.
-
-The `shouldInjectTestIds` parameter is optional and defaults to `false`. When set to `true`, Detox will attempt to inject `testID` attributes into the XML for each element if undefined.
-
-```js
-const viewHierarchyXml = await device.generateViewHierarchyXml();
-```
-
-### `device.shake()`
-
-Simulate shake
 
 ### `device.setBiometricEnrollment(bool)`
 

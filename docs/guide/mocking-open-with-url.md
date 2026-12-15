@@ -28,5 +28,5 @@ describe('launch app from URL', () => {
 ### Mocking Opening With a URL On a Launched App
 
 ```js
-await device.openURL({url: 'scheme://some.url', sourceApp: 'com.apple.mobilesafari'});
+await device.openURL({url: 'scheme://some.url'});
 ```

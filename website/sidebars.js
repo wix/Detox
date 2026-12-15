@@ -34,7 +34,6 @@ const sidebars = {
         'guide/parallel-test-execution',
         'guide/remote-server',
         'guide/typescript',
-        'guide/testing-webviews',
         'guide/mocking',
         'guide/launch-args',
         'guide/mocking-open-with-url',
@@ -102,8 +101,6 @@ const sidebars = {
         'api/matchers',
         'api/actions',
         'api/expect',
-        'api/webviews',
-        'api/system',
         'api/logger',
         'api/pilot',
       ]

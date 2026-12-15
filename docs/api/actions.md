@@ -225,7 +225,7 @@ await element(by.id('pickerView')).setColumnToValue(1, "6");
 await element(by.id('pickerView')).setColumnToValue(2, "Hello World");
 ```
 
-> **Note:** When working with date pickers, you should always set an explicit locale when launching your app in order to prevent flakiness from different date and time styles. See [here](device.md#10-languageandlocalelaunch-with-a-specific-language-andor-local) for more information.
+> **Note:** When working with date pickers, you should always set an explicit locale when launching your app in order to prevent flakiness from different date and time styles. See [here](device.md#8-languageandlocalelaunch-with-a-specific-language-andor-local) for more information.
 
 ### `setDatePickerDate(dateString, dateFormat)`
 
