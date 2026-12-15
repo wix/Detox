@@ -111,7 +111,6 @@ const sidebars = {
       items: [
         'articles/design-principles',
         'articles/how-detox-works',
-        'articles/third-party-drivers',
       ]
     },
   ],

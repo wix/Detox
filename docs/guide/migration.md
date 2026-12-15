@@ -535,7 +535,7 @@ You’ll need to find those places and apply trivial fixes like shown below:
 
 **Version 19 is not really a breaking change!**
 
-We decided to bump Detox into a major version release, nonetheless, because it is breaking for projects that sport [custom Detox drivers](../articles/third-party-drivers.md), such as [`detox-puppeteer`](https://github.com/ouihealth/detox-puppeteer).
+We decided to bump Detox into a major version release, nonetheless, because it is breaking for projects that sport custom Detox drivers, such as [`detox-puppeteer`](https://github.com/ouihealth/detox-puppeteer).
 
 If you are a maintainer of such a project, and you wish to upgrade your Detox dependency to 19 (kudos! :clap:),  follow this step-by-step migration guide; You can refer to [this pull-request](https://github.com/ouihealth/detox-puppeteer/pull/13), which does that for the  `detox-puppeteer` project.
 
