@@ -25,6 +25,10 @@ This is a test for a login screen, it runs on a device/simulator like an actual 
 
 ```js
 describe('Login flow', () => {
+  beforeAll(async () => {
+    await device.launchApp();
+  });
+
   beforeEach(async () => {
     await device.reloadReactNative();
   });
