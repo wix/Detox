@@ -24,7 +24,6 @@ Use [expectations](expect.md) to verify element states.
 - [`.setDatePickerDate()`](#setdatepickerdatedatestring-dateformat)
 - [`.adjustSliderToPosition()`](#adjustslidertopositionnormalizedposition)
 - [`.getAttributes()`](#getattributes)
-- [`.takeScreenshot(name)`](#takescreenshotname)
 - [`.performAccessibilityAction()`](#performaccessibilityactionactionname)
 
 ### `tap(point)`
@@ -303,12 +302,6 @@ const multipleMatchedElements = await element(by.text('Multiple')).getAttributes
 jestExpect(multipleMatchedElements.elements.length).toBe(5);
 jestExpect(multipleMatchedElements.elements[0].identifier).toBe('FirstElement');
 ```
-
-### `takeScreenshot(name)`
-
-Takes a screenshot of the matched element. For full details on taking screenshots with Detox, refer to the [screenshots guide](../guide/taking-screenshots.md).
-
-`name`—the name of the screenshot
 
 ### `performAccessibilityAction(actionName)`
 

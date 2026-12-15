@@ -62,17 +62,15 @@ npx detox test -c 'device1+app1'
 ```
 
 When Detox starts, it picks the specified configuration and resolves its aliases to the device and
-the application. However, the config file is not limited only to devices and applications – there
-are more sections:
+the application. The config file has these other sections:
 
 ```js
 /* @type {Detox.DetoxConfig} */
 module.exports = {
 // highlight-start
-  artifacts: { /* ... */ },
+  client: { /* ... */ },
+  server: { /* ... */ },
   behavior: { /* ... */ },
-  logger: { /* ... */ },
-  session: { /* ... */ },
   testRunner: { /* ... */ },
 // highlight-end
   devices: { /* ... */ },
@@ -81,20 +79,13 @@ module.exports = {
 };
 ```
 
-When the config gets finally resolved, it looks more like a flat structure, as shown on the diagram:
-
-![Detox config with its global dictionaries for apps, devices and configurations, and also its other config sections, when resolved, it becomes a flat object with all imaginable properties: device, apps, test runner, logger, artifacts, behavior, session, etc.](../img/internals/config-resolution.png)
-
-Aside from mandatory `device` and `app` properties, each configuration can have
-overrides to the global config sections such as `testRunner`, `artifacts`,
-`behavior` and others, e.g.:
+A configuration can override `server` and `behavior`. The configuration's section replaces the top-level one:
 
 ```js
 /* @type {Detox.DetoxConfig} */
 module.exports = {
-  logger: {
-// highlight-next-line
-    level: process.env.CI ? 'debug' : 'info',
+  behavior: {
+    init: { exposeGlobals: true },
   },
   /* ... */
   configurations: {
@@ -102,16 +93,8 @@ module.exports = {
       device: 'iphone',
       app: 'ios.debug',
 // highlight-start
-      testRunner: {
-        args: {
-          runInBand: true,
-        },
-      },
-// highlight-end
-      // ...
-// highlight-start
-      logger: {
-        level: 'trace' // override
+      behavior: {
+        init: { exposeGlobals: false },
       },
 // highlight-end
     },
@@ -119,9 +102,7 @@ module.exports = {
 };
 ```
 
-For more clarity, this relationship might be illustrated with a diagram:
-
-![Detox configurations refer to devices and apps dictionaries, and may also contain overrides to the other global config sections: test runner, artifacts, behavior, logger and session.](../img/internals/config-dictionaries.png)
+`client` and `testRunner` are top-level only.
 
 It should be noted that the aliasing of devices and apps is optional in fact.
 Instead of using keys, you can inline both device and app configs into your

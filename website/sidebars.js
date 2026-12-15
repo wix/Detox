@@ -35,7 +35,6 @@ const sidebars = {
         'guide/remote-server',
         'guide/typescript',
         'guide/testing-webviews',
-        'guide/taking-screenshots',
         'guide/mocking',
         'guide/launch-args',
         'guide/mocking-open-with-url',
@@ -77,9 +76,7 @@ const sidebars = {
         'config/overview',
         'config/devices',
         'config/apps',
-        'config/artifacts',
         'config/behavior',
-        'config/logger',
         'config/client',
         'config/testRunner',
       ]
@@ -107,7 +104,6 @@ const sidebars = {
         'api/expect',
         'api/webviews',
         'api/system',
-        'api/logger',
         'api/pilot',
       ]
     },
