@@ -1,19 +1,24 @@
-import Location from './partials/_location.mdx';
-
 # Test runner
 
 While Detox was created to test mobile applications, effectively it is **not a test runner** – instead, it **runs on top** of a test runner. There are many third-party solutions for running tests, so we're happy to not reinvent the wheel and to devote our time to the mobile domain itself.
 
-Since we focus on React Native and yet require some test runner under the hood, the most logical choice was to provide an official integration with Jest, which is the default test runner for such projects. This is why all our guides presume you have Jest under the hood, and the structure generated via  `detox init` is no exception.
-
-The integration with a test runner is a matter of the configuration, not the implementation – Detox source code has no hard-coded logic for Jest save for a few minor places[^1].
-
-[^1]: Detox has a few hard-coded default values for Jest: [`testRunner.args.$0`] and [`testRunner.inspectBrk`] hook. Also `detox test` CLI is aware of Jest boolean arguments (e.g. `-i, --runInBand`, `--bail`, etc.), and it can auto-fix ambiguous commands like `detox test --runInBand e2e/starter.test.js --bail`.
-Developers of third-party test runner integrations should note these.
+Detox integrates with Jest. The guides on this site use Jest.
 
 ## Location
 
-<Location sectionName="testRunner" />
+Define the `testRunner` section at the top level of your Detox config. A configuration entry cannot have its own `testRunner`.
+
+```js title=".detoxrc.js"
+/** @type {Detox.DetoxConfig} */
+module.exports = {
+  testRunner: {
+    args: {
+      config: 'e2e/jest.config.js',
+    },
+  },
+  // …
+};
+```
 
 ## Properties
 
@@ -78,10 +83,10 @@ You can define arbitrary arguments in the key-value format, e.g.:
 For example, the config above would generate a command like this:
 
 ```bash
-jest --no-color --bail --testTimeout 60000 --config e2e/jest.ci.config.js
+jest --bail --testTimeout 60000 --config e2e/jest.ci.config.js
 ```
 
-As you can see, `false` boolean values produce keys prefixed with `--no-`.
+`true` produces a bare `--key`. A key with the value `false` is left out.
 
 ### `testRunner.args._` \[string\[]]
 
@@ -99,18 +104,11 @@ This property defines an array of **default** positional arguments to pass to th
 }
 ```
 
-If you run tests without extra positional arguments, you’ll get `_` contents appended:
+The `_` contents come after the other arguments. The arguments you pass to `detox test` come last:
 
 ```bash
-npx detox test -c ios.sim.debug
-# jest … e2e/sanity-tests
-```
-
-If you run tests with custom positional arguments, the `_` contents get replaced:
-
-```bash
-npx detox test e2e/regression-tests
-# jest … e2e/regression-tests
+npx detox test -c ios.sim.debug e2e/regression-tests
+# jest … e2e/sanity-tests e2e/regression-tests
 ```
 
 ### `testRunner.retries` \[number]
@@ -133,154 +131,6 @@ module.exports = {
 Without it, a run with retries fails at Jest's global setup.
 
 See also [`-R, --retries`](../cli/test.md#options) in Detox CLI.
-
-### `testRunner.bail` \[boolean]
-
-Default: `false`.
-
-When true, tells `detox test` to cancel next retrying if it gets at least one report about a [permanent test suite failure](../api/internals.mdx#reporttestresultsarray-promise).
-Has no effect, if [`testRunner.retries`] is undefined or set to zero.
-
-### `testRunner.noRetryArgs` \[string[]]
-
-Default: `['shard']`.
-
-Specifies an array of command-line argument names that should be removed when retrying failed tests. This is useful for arguments that don't make sense or might cause issues during retry runs.
-
-For example, with the default configuration, when tests fail and are retried, the `shard` argument will be removed from the test runner command:
-
-```bash
-# First run with sharding
-jest --shard=1/3 e2e/tests
-# Retry run without sharding, only running failed tests
-jest path/to/failed/test.js
-```
-
-You can customize this array to include any arguments that should be excluded during retries:
-
-```json
-{
-  "testRunner": {
-    "noRetryArgs": ["shard", "maxWorkers", "customArg"]
-  }
-}
-```
-
-### `testRunner.detached` \[boolean]
-
-Default: `false`.
-
-When true, tells `detox test` to spawn the test runner in a detached mode.
-
-This is useful in CI environments, where you want to intercept SIGINT and SIGTERM signals to gracefully shut down the test runner and the device.
-
-Instead of passing the kill signal to the child process (the test runner), Detox will send an emergency shutdown request to all the workers, and then it will wait for them to finish.
-
-### `testRunner.forwardEnv` \[boolean]
-
-Default: `false`.
-
-When enabled, tells `detox test` to pass command-line arguments as environment variables to the test runner, e.g.:
-
-```bash
-npx detox test -c ios.sim.debug --record-logs all
-DETOX_CONFIGURATION=ios.sim.debug DETOX_RECORD_LOGS=all jest …
-```
-
-Nevertheless, even if it is disabled, Detox will keep printing hints how to call your test runner without Detox CLI, so that you can copy and paste the command into your IDE when you want to debug something.
-
-### `testRunner.inspectBrk` \[function]
-
-:::caution
-
-This property is intended primarily for developing integrations with third-party test runners.
-
-:::
-
-Default: _a Jest-specific callback that sets `$0`, `--runInBand` and cleans `-w, --maxWorkers`_.
-
-The provided function is called when [`detox test`](../cli/test.md) is called with `--inspect-brk`.
-Your implementation should prepare [`testRunner.args`] for [debugging with Node.js inspector](../introduction/debugging.mdx), e.g. for Jest that would be:
-
-```js title=".detoxrc.js"
-/* @type {Detox.DetoxConfig} */
-module.exports = {
-  testRunner: {
-    /** @param {Detox.DetoxTestRunnerConfig} config */
-    inspectBrk: (config) => {
-      config.args.$0 = os.platform() === 'win32'
-        ? `node --inspect-brk ./node_modules/jest/bin/jest.js`
-        : `node --inspect-brk ./node_modules/.bin/jest`;
-      config.args.runInBand = true;
-      delete config.args.w;
-      delete config.args.workers;
-    },
-  },
-};
-```
-
-### `testRunner.jest` \[object]
-
-This is an add-on section used by our Jest integration code (but not Detox core itself).
-In other words, if you’re implementing (or using) a custom integration with some other test runner, feel free to define a section for yourself (e.g. `testRunner.mocha`)
-
-#### `testRunner.jest.setupTimeout` \[number]
-
-Default: `120000` (2 minutes).
-
-As a part of the [environment setup](https://jestjs.io/docs/configuration/#testenvironment-string)), Detox boots the device and installs the apps.
-If that takes longer than the specified value, the entire test suite will be considered as failed, e.g.:
-
-```plain text
- FAIL  e2e/starter.test.js
-  ● Test suite failed to run
-
-    Exceeded timeout of 120000ms while setting up Detox environment
-```
-
-#### `testRunner.jest.teardownTimeout` \[number]
-
-Default: `30000` (30 seconds).
-
-If the [environment teardown](https://jestjs.io/docs/configuration/#testenvironment-string)) takes longer than the specified value, Detox will throw a timeout error.
-
-#### `testRunner.jest.reportSpecs` \[boolean | undefined]
-
-Default: `undefined` (auto).
-
-By default, Jest prints the test names and their status (_passed_ or _failed_) at the very end of the test session. This might be fine for sub-second unit tests, but it is uncomfortable to wait a couple of minutes until you actually see anything.
-
-When enabled, it makes Detox to print messages like these each time the new test starts and ends:
-
-```plain text
-18:03:36.258 detox[40125] i Sanity: should have welcome screen
-18:03:37.495 detox[40125] i Sanity: should have welcome screen [OK]
-18:03:37.496 detox[40125] i Sanity: should show hello screen after tap
-18:03:38.928 detox[40125] i Sanity: should show hello screen after tap [OK]
-18:03:38.929 detox[40125] i Sanity: should show world screen after tap
-18:03:40.351 detox[40125] i Sanity: should show world screen after tap [OK]
-```
-
-By default, it is enabled automatically in test sessions with a single worker. And vice versa, if multiple tests are executed concurrently, Detox turns it off to avoid confusion in the log. Use boolean values, `true` or `false`, to turn off the automatic choice.
-
-#### `testRunner.jest.reportWorkerAssign` \[boolean]
-
-Default: `true`.
-
-Like already mentioned, in the init phase, Detox boots the device and installs the apps. This flag tells Detox to print messages like these every time the device gets assigned to a specific suite:
-
-```plain text
-18:03:29.869 detox[40125] i starter.test.js is assigned to 4EC84833-C7EA-4CA3-A6E9-5C30A29EA596 (iPhone 12 Pro Max)
-```
-
-#### `testRunner.jest.retryAfterCircusRetries` \[boolean]
-
-Default: `false`.
-
-Jest provides an API to re-run individual failed tests: [`jest.retryTimes(count)`](https://jestjs.io/docs/29.0/jest-object#jestretrytimesnumretries-options).
-When Detox detects the use of this API, it suppresses its own CLI retry mechanism controlled via `detox test … --retries <N>` or `testRunner.retries`. The motivation is simple – activating the both mechanisms is apt to increase your test duration dramatically, if your tests are flaky.
-
-If you wish nevertheless to use both the mechanisms simultaneously, set it to `true`.
 
 ## Jest config
 
@@ -346,16 +196,16 @@ All the listed properties vary from mandatory to strongly recommended, and below
 
 1. `runner` runs failed test files again when you set [`testRunner.retries`](#testrunnerretries-number) or `detox test --retries`. Without retries, it runs every file once, like Jest's default runner.
 
-1. `globalSetup` file is essential as it integrates with Detox Internals API. If you need to set up something in addition, you should wrap it like this:
+1. `globalSetup` checks that a run with retries uses the Detox Jest runner. If you need to set up something in addition, wrap it and pass Jest's arguments through:
 
    ```js
-   module.exports = async () => {
-      await require('detox/runners/jest').globalSetup();
-      await yourGlobalSetupFunction();
+   module.exports = async (globalConfig, projectConfig) => {
+     await require('detox/runners/jest').globalSetup(globalConfig, projectConfig);
+     await yourGlobalSetupFunction();
    };
    ```
 
-1. `globalTeardown` file is essential as it integrates with Detox Internals API. If you need to tear down something in addition, you should wrap it like this:
+1. `globalTeardown` closes the Detox session of Jest's main process, when it has one. If you need to tear down something in addition, wrap it like this:
 
    ```js
    module.exports = async () => {
@@ -431,36 +281,15 @@ In the other cases, consult your test runner documentation.
 
 ## Forwarding CLI arguments
 
-If Detox does not recognize CLI arguments you pass, it forwards them as-is to the underlying test runner, e.g.:
+`detox test` reads only `-c, --configuration`, `-C, --config-path` and `--retries`. It passes every other argument to the test runner as is, in the same order:
 
 ```bash
-npx detox test -c ios.sim.debug --key1 value1 --key2
-# DETOX_CONFIGURATION=ios.sim.debug jest --key1 value1 --key2
-#
-# ● Unrecognized CLI Parameters:
-#
-#   Following options were not recognized:
-#   ["key1", "key2"]
-#
-#   CLI Options Documentation:
-#   https://jestjs.io/docs/cli
+npx detox test -c ios.sim.debug --testNamePattern login e2e/auth.test.js
+# DETOX_CONFIGURATION=ios.sim.debug jest --testNamePattern login e2e/auth.test.js
 ```
 
-Therefore, if test runner rejects such arguments, it is your responsibility to fix that.
-
-Since there might be argument clashes between Detox and a test runner, you can use `--` (double dash) to forward the arguments as-is, e.g.:
-
-```bash
-npx detox test -c ios.sim.debug -- --help
-# DETOX_CONFIGURATION=ios.sim.debug jest --help
-# Usage: jest [--config=<pathToConfigFile>] [TestPathPattern]
-#
-# Options:
-# …
-```
+If the test runner rejects an argument, the error comes from the test runner.
 
 [`testRunner.args`]: #testrunnerargs-object
 [`testRunner.args.$0`]: #testrunnerargs0-string
-[`testRunner.inspectBrk`]: #testrunnerinspectbrk-function
 [`testRunner.retries`]: #testrunnerretries-number
-[`testRunner.noRetryArgs`]: #testrunnernoretryargs-string
