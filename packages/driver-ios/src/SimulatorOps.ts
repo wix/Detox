@@ -128,6 +128,11 @@ interface ExecApplesimutilsArgs {
   signal?: AbortSignal;
 }
 
+/** The slice of an exec error terminate reads. */
+interface ExecErrorLike {
+  stderr?: unknown;
+}
+
 interface MergeLaunchArgsInput {
   launchArgs: Record<string, string | number | boolean>;
   languageAndLocale?: LanguageAndLocale;
@@ -347,6 +352,10 @@ export const FIRST_BOOT_TIMEOUT_MS = 600_000;
 
 /** Ceiling on `simctl terminate` — same reclaim-barrier reasoning, one-shot. */
 const TERMINATE_TIMEOUT_MS = 60_000;
+
+/** `simctl terminate` while SpringBoard restarts: wait this long, then terminate again, up to this many attempts. */
+export const SPRINGBOARD_RESTART_WAIT_MS = 2_000;
+const SPRINGBOARD_RESTART_ATTEMPTS = 5;
 
 /**
  * Ceiling on `simctl erase`. The one deadline nobody can shorten: the
@@ -852,6 +861,24 @@ export class SimulatorOps {
     tolerateDownDevice,
   }: TerminateAppArgs): Promise<void> {
     refuseFlagShaped('bundle id', bundleId);
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await this._terminateOnce({ udid, bundleId, signal, tolerateDownDevice });
+        return;
+      } catch (err) {
+        // A permission write restarts SpringBoard; a terminate during the restart exits 64.
+        const stderr = (err as ExecErrorLike | null)?.stderr;
+        if (typeof stderr !== 'string') throw err;
+        if (attempt >= SPRINGBOARD_RESTART_ATTEMPTS || !stderr.includes('SpringBoard') || !stderr.includes('probably crashed')) {
+          throw err;
+        }
+        // The next attempt's exec carries `signal`, so an abort ends the loop there.
+        await new Promise((resolve) => setTimeout(resolve, SPRINGBOARD_RESTART_WAIT_MS));
+      }
+    }
+  }
+
+  private async _terminateOnce({ udid, bundleId, signal, tolerateDownDevice }: TerminateAppArgs): Promise<void> {
     // Nothing to terminate (simctl exits 3) is the state a terminate wants:
     // the call resolves and the child's record ends ok.
     await this._execSimctl({

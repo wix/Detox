@@ -13,11 +13,11 @@
  * coverage scope (see vitest.config.mts) — its real behaviour is acceptance's
  * job; its *command lines* are this file's.
  */
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { DetoxErrorCode } from '@detox-remote/core';
 
 import type { ExecOpts } from '@detox-remote/server';
-import { SimulatorOps } from '../SimulatorOps';
+import { SimulatorOps, SPRINGBOARD_RESTART_WAIT_MS } from '../SimulatorOps';
 
 const { execMock } = vi.hoisted(() => ({ execMock: vi.fn() }));
 
@@ -470,5 +470,40 @@ describe('the tolerated simctl failures are expected by exec, not caught after i
 
     execMock.mockResolvedValueOnce({ stdout: JSON.stringify([{ udid: UDID, state: 'Booted' }]), stderr: '' });
     await expect(new SimulatorOps({ exec: execMock }).shutdown({ udid: UDID })).resolves.toBe(true);
+  });
+});
+
+describe('terminate during a SpringBoard restart', () => {
+  const restart = (): Error =>
+    Object.assign(new Error('simctl failed'), {
+      stderr:
+        'An error was encountered processing the command (domain=NSPOSIXErrorDomain, code=64):\n' +
+        'The system shell (SpringBoard:62957) probably crashed.',
+    });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('terminates again once SpringBoard is back', async () => {
+    vi.useFakeTimers();
+    execMock.mockRejectedValueOnce(restart()).mockResolvedValueOnce({ stdout: '', stderr: '' });
+    const done = new SimulatorOps({ exec: execMock }).terminate({ udid: UDID, bundleId: 'com.example.app' });
+    await vi.advanceTimersByTimeAsync(SPRINGBOARD_RESTART_WAIT_MS);
+    await expect(done).resolves.toBeUndefined();
+    expect(execMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives up after five attempts', async () => {
+    vi.useFakeTimers();
+    for (let i = 0; i < 5; i++) execMock.mockRejectedValueOnce(restart());
+    const done = new SimulatorOps({ exec: execMock }).terminate({ udid: UDID, bundleId: 'com.example.app' });
+    done.catch(() => {});
+    for (let call = 1; call < 5; call++) {
+      await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1));
+      await vi.advanceTimersByTimeAsync(SPRINGBOARD_RESTART_WAIT_MS);
+    }
+    await expect(done).rejects.toThrow('simctl failed');
+    expect(execMock).toHaveBeenCalledTimes(5);
   });
 });
