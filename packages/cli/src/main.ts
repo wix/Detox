@@ -26,6 +26,9 @@ import { rm } from 'node:fs/promises';
 import { runServerCli } from '@detox-remote/server';
 import { runRelayCli, reportRelayCliError, RelayCliError } from 'detox-relay';
 
+// The published package's manifest, bundled at build time — the release sets its version before the build.
+import { version as DETOX_VERSION } from '../../../detox/package.json';
+
 import { ConfigError, UsageError } from './errors';
 import { resolveRun, resolveServing } from './resolve';
 import { writeSnapshotFile, deleteSnapshotFile } from './io';
@@ -59,6 +62,7 @@ const USAGE = `
 detox — the Detox 21 command line
 
 Usage:
+  detox --version | -v           print the Detox version
   detox test  [-c <configuration>] [-C <config path>] [--retries <n>] [anything else…]
   detox build [-c <configuration>] [-C <config path>]
   detox server [options]         start a device-owning Detox Server here
@@ -387,6 +391,10 @@ async function main(): Promise<void> {
   }
   if (verb === '--help' || verb === '-h') {
     console.log(USAGE);
+    process.exit(0);
+  }
+  if (verb === '--version' || verb === '-v') {
+    console.log(DETOX_VERSION);
     process.exit(0);
   }
   switch (verb) {
