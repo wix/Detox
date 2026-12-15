@@ -2,8 +2,7 @@ import Location from './partials/_location.mdx';
 
 # Behavior
 
-If you need to tweak the flow of `detox.init()` or `detox.cleanup()` steps,
-you have a few options to change. These are the default behavior values:
+The `behavior` section changes how Detox sets up each test file.
 
 ## Location
 
@@ -15,27 +14,13 @@ you have a few options to change. These are the default behavior values:
 {
   "behavior": {
     "init": {
-      "reinstallApp": true,
-      "exposeGlobals": true,
-    },
-    "launchApp": "auto",
-    "cleanup": {
-      "shutdownDevice": false
+      "exposeGlobals": true
     }
   }
 }
 ```
 
 ## Properties
-
-### `behavior.init.reinstallApp` \[boolean]
-
-Default: `true`.
-
-When _true_, Detox will uninstall and install the app upon the initialization.
-
-Setting it to _false_ forces the tests to use the previously installed app on the device,
-provided you have installed it beforehand [explicitly](../api/device.md#deviceinstallapp) or manually.
 
 ### `behavior.init.exposeGlobals` \[boolean]
 
@@ -57,20 +42,22 @@ or, in TypeScript:
 import { by, device, expect, element } from 'detox';
 ```
 
-### `behavior.launchApp` \[enum]
+## App install and launch
 
-Default: `auto`.
+At init, Detox installs every app that has a binary path on the device. It uninstalls the app first.
+The binary goes to the server by content hash, so an unchanged build is not uploaded again.
 
-Possible values: `auto`, `manual`.
+Detox does not launch the app. Call [`device.launchApp()`](../api/device.md#devicelaunchappparams) before the first `element()`, `expect()` or `waitFor()`, usually in `beforeAll`:
 
-When set to `manual`, Detox won't be launching your app automatically. Instead, it will
-be waiting until you launch it manually from IDE and press any key to resume the test
-execution. This is useful when you want to [debug the native codebase](../introduction/debugging.mdx) when running Detox tests.
+```js
+beforeAll(async () => {
+  await device.launchApp();
+});
+```
 
-Also, setting it to `manual` resets `behavior.reinstallApp` to _false_.
+Without it, these calls fail with `DETOX_NOT_INITIALIZED` and the message `… needs a launched app — call device.launchApp() first`.
 
-### `behavior.cleanup.shutdownDevice` \[boolean]
+## Keys from Detox 20
 
-Default: `false`.
-
-When set to _true_, Detox will shut down the device after the tests finish.
+`behavior.init.reinstallApp`, `behavior.init.launchApp`, `behavior.launchApp` and `behavior.cleanup.shutdownDevice` have no effect in Detox 21.
+Detox prints a warning for each one that your config sets.

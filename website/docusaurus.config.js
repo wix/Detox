@@ -25,6 +25,14 @@ const config = {
           {
             from: '/docs',
             to: '/docs/introduction/getting-started',
+          },
+          {
+            from: '/docs/config/session',
+            to: '/docs/config/client',
+          },
+          {
+            from: '/docs/cli/run-server',
+            to: '/docs/cli/server',
           }
         ]
       }

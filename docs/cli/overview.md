@@ -21,7 +21,8 @@ npx detox <command> [options]
 | [clean-framework-cache]   | **MacOS only.** Deletes all compiled framework and XCUITest-runner binaries from \~/Library/Detox, they will be rebuilt on 'npm install', by 'build-framework-cache', or by 'detox test'. |
 | [rebuild-framework-cache] | **MacOS only.** Cleans and builds a cached Detox framework and XCUITest-runner in \~/Library/Detox. The cache is specific for each combination of Xcode and Detox versions.       |
 | [reset-lock-file]         | Resets Detox lock file completely - all devices are marked as available after that.                                                                                               |
-| [run-server]              | Starts a standalone Detox server.                                                                                                                                                 |
+| [server]                  | Starts a Detox server on this Mac.                                                                                                                                                |
+| [relay]                   | Gives several Detox servers one address.                                                                                                                                          |
 
 ## Options
 
@@ -44,4 +45,5 @@ npx detox <command> [options]
 
 [reset-lock-file]: reset-lock-file.md
 
-[run-server]: run-server.md
+[server]: server.md
+[relay]: server.md#detox-relay

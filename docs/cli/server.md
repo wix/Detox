@@ -1,0 +1,48 @@
+# detox server
+
+Starts a Detox server on this Mac. The server owns the iOS simulators and runs the tests that clients send to it.
+
+```bash
+npx detox server [options]
+```
+
+| Option                       | Env                         | Description                                                            |
+| ---------------------------- | --------------------------- | ---------------------------------------------------------------------- |
+| --host \<address\>           | DETOX_SERVER_HOST           | Interface to bind. Default: `127.0.0.1`. Use `0.0.0.0` to accept connections from the LAN. |
+| --port \<port\>              | DETOX_SERVER_PORT           | Port to listen on. Default: `8080`. `0` picks a free port.             |
+| --token \<token\>            | DETOX_SERVER_TOKEN          | Bearer token that clients must send. At least 8 characters. Prefer the env var: a command line is visible to every process on the machine. |
+| --max-pool \<n\>             | DETOX_SERVER_MAX_POOL       | Maximum number of simulators. Default: `4`.                            |
+| --log-level \<level\>        | DETOX_SERVER_LOG_LEVEL      | `error`, `warn`, `info` or `debug`. Default: `info`.                   |
+| --help                       |                             | Show all options.                                                      |
+
+When the server is ready, it prints the URL that clients use:
+
+```plain text
+Server listening on ws://192.168.1.20:8080 (maxPool=4, auth on)
+```
+
+Put that URL in [`client.server`](../config/client.mdx#clientserver-string) and the token in `client.token`.
+
+## detox relay
+
+`detox relay` gives several Detox servers one address. Clients connect to the relay. When a client asks for a device, the relay asks its servers in turn and takes the first free one.
+
+```bash
+npx detox relay --nodes nodes.json --host 0.0.0.0 --port 8099
+```
+
+`nodes.json` lists the servers. `token` is the server's own token. Omit it for a server that runs without a token:
+
+```json
+[
+  { "name": "mac-a", "url": "ws://192.168.1.20:8080", "token": "…" },
+  { "name": "mac-b", "url": "ws://192.168.1.21:8080" }
+]
+```
+
+The relay listens on `127.0.0.1` by default. Set `--port`: without it, the relay picks a free port.
+`--token` or `DETOX_RELAY_TOKEN` sets the token that clients send to the relay.
+
+Run `npx detox server --help` and `npx detox relay --help` for all options.
+
+On a Mac without a Detox project, use the package name: `npx @jensoft-net/detox server`, `npx @jensoft-net/detox relay`.

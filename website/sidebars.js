@@ -81,7 +81,7 @@ const sidebars = {
         'config/artifacts',
         'config/behavior',
         'config/logger',
-        'config/session',
+        'config/client',
         'config/testRunner',
       ]
     },
@@ -98,7 +98,7 @@ const sidebars = {
         'cli/clean-framework-cache',
         'cli/rebuild-framework-cache',
         'cli/reset-lock-file',
-        'cli/run-server',
+        'cli/server',
       ]
     },
     {

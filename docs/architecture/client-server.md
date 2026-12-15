@@ -329,4 +329,4 @@ async _doSendAction(action, options) {
 
 - [ARCHITECTURE.md](../../ARCHITECTURE.md) - Main architecture overview
 - [docs/architecture/devices.md](devices.md) - Device management
-- [docs/config/session.mdx](../config/session.mdx) - Session configuration
+- [docs/config/client.mdx](../config/client.mdx) - Client configuration

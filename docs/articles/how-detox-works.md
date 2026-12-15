@@ -43,12 +43,6 @@ In the traditional black-box (rather than gray-box) testing approach, you normal
 
 - **React Native bridge** - In non-bridge-less apps (i.e. before RN's new-architecture), Detox monitors the React Native bridge and asynchronous messages delivered through it.
 
-:::info
-
-In this synchronization process, [`session.debugSynchronization`](../config/session.mdx#sessiondebugsynchronization-number) plays a significant role. This setting, enabled by default, keeps an eye on tasks that are keeping the app busy and logs the details if these actions take longer than the specified value to complete.
-
-:::
-
 ## Architecture
 
 Detox comprises the following components:

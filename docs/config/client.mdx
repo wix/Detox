@@ -1,0 +1,68 @@
+# Client
+
+The `client` section tells `detox test` which Detox server to use.
+Define it at the top level of your Detox config:
+
+```js title=".detoxrc.js"
+/** @type {Detox.DetoxConfig} */
+module.exports = {
+  client: {
+    server: 'ws://192.168.1.20:8080',
+  },
+  devices: { /* … */ },
+  apps: { /* … */ },
+  configurations: { /* … */ },
+};
+```
+
+Each property has an environment variable. The environment variable wins over the config file.
+
+## Properties
+
+### `client.server` \[string]
+
+Env: `DETOX_CLIENT_SERVER`.
+
+The `ws://` or `wss://` URL of a [`detox server`](../cli/server.md) or a `detox relay`.
+
+When `client.server` is not set, `detox test` starts a local Detox server on this Mac,
+or attaches to one that is already running.
+To use a server that you start yourself at `ws://127.0.0.1:8080`, set `server.autostart: false`:
+
+```js title=".detoxrc.js"
+module.exports = {
+  server: {
+    autostart: false,
+  },
+  // …
+};
+```
+
+### `client.token` \[string]
+
+Env: `DETOX_CLIENT_TOKEN`.
+
+The bearer token of the server in `client.server`. Set it when that server runs with a token.
+Keep the token out of the config file and set `DETOX_CLIENT_TOKEN` in CI instead.
+
+### `client.allocationTimeout` \[number]
+
+Env: `DETOX_CLIENT_ALLOCATION_TIMEOUT`.
+
+How long to wait for a free device when every device on the server is busy, in milliseconds.
+When it is not set, Detox does not wait.
+
+```js title=".detoxrc.js"
+module.exports = {
+  client: {
+    server: 'ws://192.168.1.20:8080',
+    allocationTimeout: 600000,
+  },
+  // …
+};
+```
+
+## The `session` section
+
+Detox 21 has no `session` section. A config that has one fails with an error that names the key.
+Use `client.server` and `client.token` instead.
