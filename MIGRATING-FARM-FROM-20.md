@@ -43,8 +43,12 @@ Leave the rest alone — `artifacts`, `behavior`, `testRunner.jest.*`,
 
 ## 2. Both Macs: start a node
 
+Each Mac needs Xcode, Node.js 24 and `applesimutils`. Give each node its own
+token, at least 8 characters:
+
 ```sh
-npx -y @jensoft-net/detox@21.0.0-alpha.5 server --host 0.0.0.0 --max-pool 4
+npx -y @jensoft-net/detox@21.0.0-alpha.5 build-framework-cache
+DETOX_SERVER_TOKEN='<node token>' npx -y @jensoft-net/detox@21.0.0-alpha.5 server --host 0.0.0.0 --max-pool 4
 ```
 
 Run it from `$HOME`, not inside a project. `--max-pool` = simulators at once;
@@ -55,15 +59,17 @@ Run it from `$HOME`, not inside a project. `--max-pool` = simulators at once;
 ```sh
 cat > nodes.json <<'JSON'
 [
-  { "name": "mac-a", "url": "ws://<Mac A IP>:8080" },
-  { "name": "mac-b", "url": "ws://<Mac B IP>:8080" }
+  { "name": "mac-a", "url": "ws://<Mac A IP>:8080", "token": "<Mac A node token>" },
+  { "name": "mac-b", "url": "ws://<Mac B IP>:8080", "token": "<Mac B node token>" }
 ]
 JSON
 
-npx -y @jensoft-net/detox@21.0.0-alpha.5 relay --host 0.0.0.0 --port 8099 --nodes nodes.json
+DETOX_RELAY_TOKEN='<relay token>' npx -y @jensoft-net/detox@21.0.0-alpha.5 relay --host 0.0.0.0 --port 8099 --nodes nodes.json
 ```
 
-No auth: anyone on the LAN can use it. `--token` in the full docs.
+`nodes.json` holds tokens: keep it out of the repository. CI sets
+`DETOX_CLIENT_TOKEN` to the relay token. See
+[Connecting to a Remote Detox Server](https://jensoftnet.github.io/Detox/docs/guide/remote-server).
 
 ## 4. `jest.config.js`
 
@@ -108,8 +114,7 @@ Without `CI`, `detox test` starts a local helper sized to this Mac and passes
 +  'runner': 'detox/runners/jest/runner',
 ```
 
-`testEnvironmentOptions.eventListeners` is not read in v21. Entries there are
-dead but harmless; `jest-allure2-reporter` goes quiet with them.
+`testEnvironmentOptions.eventListeners` is not read in v21. Remove it.
 
 ## 5. Custom `testEnvironment.js`, if you have one
 
@@ -131,6 +136,7 @@ dead but harmless; `jest-allure2-reporter` goes quiet with them.
 ## 6. Run it
 
 ```sh
+export DETOX_CLIENT_TOKEN='<relay token>'
 CI=1 npx detox test
 CI=1 npx detox logs            # every run, one row each, ending with its line count
 CI=1 npx detox logs <runId>    # one run, as text
@@ -139,12 +145,16 @@ CI=1 npx detox logs <runId>    # one run, as text
 A failed `detox test` ends with a `failures: detox logs <runId> --failures`
 line for each run. Run it to see what failed.
 
-`detox logs` shows which node a run landed on. From your laptop, no project
-needed:
+`detox logs` shows which node a run landed on. It reads the project's Detox
+config, so run it from the project, or name the config with `-C`. From your
+laptop:
 
 ```sh
-DETOX_CLIENT_SERVER=ws://<Mac A IP>:8099 npx -y @jensoft-net/detox@21.0.0-alpha.5 logs
+DETOX_CLIENT_SERVER=ws://<Mac A IP>:8099 DETOX_CLIENT_TOKEN='<relay token>' npx detox logs
 ```
+
+The relay also serves the logs over HTTP, with the header
+`Authorization: Bearer <relay token>`:
 
 - `http://<Mac A IP>:8099/v1/runs`
 - `http://<Mac A IP>:8099/v1/runs/<runId>/perfetto`
