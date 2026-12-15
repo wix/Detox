@@ -92,6 +92,7 @@ const sidebars = {
         'cli/clean-framework-cache',
         'cli/rebuild-framework-cache',
         'cli/server',
+        'cli/logs',
       ]
     },
     {
