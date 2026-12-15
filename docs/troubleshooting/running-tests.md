@@ -8,7 +8,7 @@ This page is about issues related to executing your Detox tests, typically trigg
 
 In order to run tests on a simulator, you need to have simulator images installed on your machine. This process is performed by `xcode` itself. You can list all available simulators using `simctl` by typing `xcrun simctl list` in terminal.
 
-If you’re missing a simulator, you need to [manually install it](https://developer.apple.com/documentation/safari-developer-tools/adding-additional-simulators). Note that `xcode` is required.
+If you’re missing a simulator runtime, install it in `Xcode > Settings > Components`.
 
 Once the simulator is installed, make sure the device `type` in your Detox config is a model from that list. See [Devices](../config/devices.mdx).
 

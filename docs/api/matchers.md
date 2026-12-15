@@ -147,7 +147,7 @@ For supported matchers ([`id`](#byidid), [`label`](#bylabellabel), [`text`](#byt
 
 Regular expression flags such as `g` (global) and `y` (sticky) that are not supported, as well as `u` (unicode) which is always implied, are ignored when parsing input.
 
-Lookbehind assertions are not supported.
+The expression must match the whole text of the element.
 
 :::
 

@@ -46,7 +46,7 @@ Select the configuration with `-c`: `npx detox server -c ios.sim.debug`.
 | `keepaliveWindow`   | `--keepalive-window`    | Seconds a client may stay unresponsive before its session ends. Default: `120`.                     |
 | `blobBudget`        | `--blob-budget`         | Size of the cache of uploaded apps. Default: 8 GiB.                                                 |
 | `logLevel`          | `--log-level`           | `error`, `warn`, `info` or `debug`. Default: `info`.                                                |
-| `logRetention`      | `--log-retention`       | How long the log of an ended run stays, e.g. `2h`. Default: `10m`.                                  |
+| `logRetention`      | `--log-retention`       | How long the log of an ended run stays, e.g. `2h`. Server default: `10m`. Relay default: `60m`.    |
 | `logBudget`         | `--log-budget`          | Size limit of the ended logs. Default: 8 GiB.                                                       |
 | `childOutputBudget` | `--child-output-budget` | Server only. How much output of a spawned tool the run log keeps. Default: 64 KiB.                 |
 | `appOutputBudget`   | `--app-output-budget`   | Server only. How much stdout and stderr of a launched app the run log keeps. Default: 1 MiB.       |

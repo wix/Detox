@@ -32,7 +32,13 @@ Server listening on ws://192.168.1.20:8080 (maxPool=4, auth on)
 Give that URL and the token to the people and CI jobs that run tests on this server.
 
 For several Macs, start `detox server` on each and a `detox relay` in front of them.
-Clients then use the relay's URL and the relay's token. See [`detox relay`](../cli/server.md#detox-relay).
+Clients then use the relay's URL and the relay's token. When the relay is ready, it prints its URL:
+
+```plain text
+[relay] Relay listening on ws://192.168.1.20:8099 (2 node(s): mac-a, mac-b, auth on)
+```
+
+See [`detox relay`](../cli/server.md#detox-relay).
 
 ## In your project
 
