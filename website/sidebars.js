@@ -104,6 +104,7 @@ const sidebars = {
         'api/expect',
         'api/webviews',
         'api/system',
+        'api/logger',
         'api/pilot',
       ]
     },
