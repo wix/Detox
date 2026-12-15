@@ -1,7 +1,7 @@
 # Connecting to a Remote Detox Server
 
 `detox test` can run your tests on simulators of another Mac.
-That Mac runs `detox server`. Several Macs can stand behind one `detox relay`.
+Jest runs where you run `detox test`. The other Mac runs `detox server`: it owns the simulators, installs and launches the app, and sends it the test's actions and expectations. Several Macs can stand behind one `detox relay`.
 Your project needs two values: the server URL and, when the server has one, its token.
 
 ## On the server Mac
@@ -57,7 +57,7 @@ module.exports = {
 
 | Value      | Config key      | Environment variable  | Where it comes from                                              |
 | ---------- | --------------- | --------------------- | ---------------------------------------------------------------- |
-| Server URL | `client.server` | `DETOX_CLIENT_SERVER` | The `Server listening on …` line of `detox server` or `detox relay` |
+| Server URL | `client.server` | `DETOX_CLIENT_SERVER` | The `Server listening on …` line of `detox server`, or the `Relay listening on …` line of `detox relay` |
 | Token      | `client.token`  | `DETOX_CLIENT_TOKEN`  | `DETOX_SERVER_TOKEN` of the server, or `DETOX_RELAY_TOKEN` of the relay |
 
 Detox sends the token as `Authorization: Bearer <token>`.

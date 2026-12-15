@@ -1,6 +1,6 @@
 # detox server
 
-Starts a Detox server on this Mac. The server owns the iOS simulators and runs the tests that clients send to it.
+Starts a Detox server on this Mac. Jest runs where you run `detox test`. The server owns the iOS simulators: it boots them, installs and launches the app, and sends it the test's actions and expectations.
 
 ```bash
 npx detox server [options]
@@ -45,6 +45,12 @@ npx detox relay --nodes nodes.json --host 0.0.0.0 --port 8099
 
 The relay listens on `127.0.0.1` by default. Set `--port`: without it, the relay picks a free port.
 `--token` or `DETOX_RELAY_TOKEN` sets the token that clients send to the relay.
+
+When the relay is ready, it prints the URL that clients use:
+
+```plain text
+[relay] Relay listening on ws://192.168.1.20:8099 (2 node(s): mac-a, mac-b, auth on)
+```
 
 Run `npx detox server --help` and `npx detox relay --help` for all options.
 

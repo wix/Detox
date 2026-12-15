@@ -6,8 +6,9 @@ We are improving Detox API as we go along, sometimes these changes require us to
 
 ## 21.0
 
-Detox 21 runs tests on a Detox server: a process on a Mac that owns the iOS simulators.
-`detox test` starts one on your Mac, or connects to a remote one.
+Detox 21 runs tests through a Detox server: a process on a Mac that owns the iOS simulators.
+Jest runs where you run `detox test`. The server boots the simulators, installs and launches the app, and sends it the test's actions and expectations.
+`detox test` starts a server on your Mac, or connects to a remote one.
 To move a Detox 20 project to two Macs that share one test run, see [MIGRATING-FARM-FROM-20.md](https://github.com/JenSoftNet/Detox/blob/master/MIGRATING-FARM-FROM-20.md).
 
 ### Package name
