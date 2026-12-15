@@ -63,8 +63,8 @@ beforeEach(async () => {
 });
 ```
 
-The other way is to _reload React Native_ without restarting the app. Like any live reloading, it is apt to cause glitches for more complex apps,
-but for simpler apps it proves to be a quicker way to reset the state between the tests. Launch the app once, then reload it before each test:
+The other way is to _reload React Native_ without restarting the app. It is faster, and it resets only the JavaScript state of the app.
+Launch the app once, then reload it before each test:
 
 ```js
 beforeAll(async () => {
@@ -75,8 +75,6 @@ beforeEach(async () => {
   await device.reloadReactNative();
 });
 ```
-
-So, pick your favorite one wisely, on the basis of _speed_ vs _stability_ considerations.
 
 :::
 

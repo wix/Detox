@@ -83,10 +83,7 @@ To read the configuration name, use `process.env.DETOX_CONFIGURATION`.
 
 ### No [Mocha] support
 
-If you were using Mocha, now you have two options:
-
-- switch to [Jest] using the [`testRunner` config];
-- wait until a third-party integration with Mocha appears.
+If you were using Mocha, switch to [Jest] using the [`testRunner` config].
 
 ### Jest 27.2.5 and higher
 

@@ -147,7 +147,7 @@ For supported matchers ([`id`](#byidid), [`label`](#bylabellabel), [`text`](#byt
 
 Regular expression flags such as `g` (global) and `y` (sticky) that are not supported, as well as `u` (unicode) which is always implied, are ignored when parsing input.
 
-Pay attention that as of writing this note, regular expression lookbehind assertions are not supported. It's advisable to check the official platform-specific documentation for limitations.
+Lookbehind assertions are not supported.
 
 :::
 

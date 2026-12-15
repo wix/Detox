@@ -94,19 +94,19 @@ _This can be solved by finding out why the server is being non-responsive or unr
 
 Sometimes the servers _do_ respond, **but with an error**. Often times, we fail to adjust our app code to display the necessary UI (e.g. replacing the loader with a friendly message). Rather, the loader just remains running indefinitely. Unlike in the previous case, you will not see synchronization-debug logs surfacing those unacknowledged network calls.
 
-_Scan through the **app/device** logs (not Detox log!) from the bottom up and find traces of errors. The app/device logs can be automatically recorded by Detox as a test-run artifact._
+_Scan through the **app/device** logs (not Detox log!) from the bottom up and find traces of errors. The run log has the app's stdout and stderr: `npx detox logs <runId> --all`._
 
 ##### iii. An app error is ignored
 
 Last but not least, this behavior can be the result of an app bug around handling **valid data returned from the server**, such as an error while parsing the data.
 
-_Look up the error - which usually comes with a stack-trace and is therefore very prominent, in the test summary in the (also Detox) logs. If it's not in the summary itself, you'd have to resort to searching those in the app/device logs. The app/device logs can be automatically recorded by Detox as a test-run artifact._
+_Look up the error - which usually comes with a stack-trace and is therefore very prominent, in the test summary in the (also Detox) logs. If it's not in the summary itself, search the app's output in the run log: `npx detox logs <runId> --all`._
 
 #### Dealing with looping animations
 
 Animations are ultimately a way of making our apps friendlier and nicer to use. Sometimes a good user experience comes specifically from animations that are forever-looping on purpose (for example. animated `.gif`s).
 
-Detox currently has no API's for "black listing" animations - namely, excluding them from the synchronization process (i.e. as it does with network calls). Therefore, you might want to consider removing the looping animation in your tests by rebuilding the app with such animating elements replaced by [mocks](../guide/mocking.md).
+Detox cannot exclude an animation from synchronization. Replace looping animations with [mocks](../guide/mocking.md) in the app build you test.
 
 #### Dealing with **hidden** animations
 
@@ -212,4 +212,10 @@ await element(by.id('submit-btn')).tap();
 
 ##### Hybrid manual/automatic synchronization
 
-As of writing this, fine-tuned control over the various synchronized OS-systems that Detox monitors is not supported. Follow issue [#1513](https://github.com/wix/Detox/issues/1513) to keep track of that.
+Synchronization is on or off for the whole app. Turn it off around the part of the test that needs manual waits, and on again after it:
+
+```js
+await device.disableSynchronization();
+// manual waits here
+await device.enableSynchronization();
+```

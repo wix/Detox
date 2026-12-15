@@ -77,8 +77,7 @@ to discover how to define multiple apps with different `name`s.
 await device.selectApp('myAppName');
 ```
 
-As a side effect (due to the current architectural limitation) running `device.selectApp` terminates the previous
-app that had been running before.
+`device.selectApp` terminates the app that was running before.
 
 ### `device.launchApp(params)`
 
@@ -304,7 +303,7 @@ Check out Detox’s [own test suite](https://github.com/wix/Detox/tree/a9a09246c
 
 If this is a React Native app, reload the React Native JS bundle. This action is much faster than `device.launchApp()`, and can be used if you just need to reset your React Native logic.
 
-<i>**Note:** This functionality does not work without faults. Under certain conditions, the system may not behave as expected and/or even crash. In these cases, use `device.launchApp()` to launch the app cleanly instead of only reloading the JS bundle.</i>
+It resets only the JavaScript state of the app. To reset the whole app, use `device.launchApp({newInstance: true})`.
 
 ### `device.installApp()`
 

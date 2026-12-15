@@ -50,7 +50,7 @@ describe('Login flow', () => {
 
 ## About
 
-High velocity native mobile development requires us to adopt continuous integration workflows, which means our reliance on manual QA has to drop significantly. Detox tests your mobile app while it’s running in a real device/simulator, interacting with it just like a real user.
+High velocity native mobile development requires us to adopt continuous integration workflows, which means our reliance on manual QA has to drop significantly. Detox tests your mobile app while it’s running on an iOS simulator, interacting with it just like a real user.
 
 The most difficult part of automated testing on mobile is the tip of the testing pyramid - E2E. The core problem with E2E tests is flakiness - tests are usually not deterministic. We believe the only way to tackle flakiness head on is by moving from black box testing to gray box testing. That’s where Detox comes into play.
 
@@ -58,8 +58,7 @@ The most difficult part of automated testing on mobile is the tip of the testing
 - **Debuggable:** Modern async-await API allows breakpoints in asynchronous tests to work as expected.
 - **Automatically Synchronized:** Stops flakiness at the core by monitoring asynchronous operations in your app.
 - **Made For CI:** Execute your E2E tests on CI platforms like Travis CI, Circle CI or Jenkins without grief.
-- **Runs on Devices:** Gain confidence to ship by testing your app on a device/simulator just like a real user (not yet supported on iOS).
-- **Test Runner Agnostic:** Detox provides a set of APIs to use with any test runner without it. It comes with [Jest](https://jestjs.io) integration out of the box.
+- **Jest Integration:** Detox comes with [Jest](https://jestjs.io) integration out of the box.
 
 ## Supported React Native Versions
 
@@ -71,7 +70,7 @@ Compatible React Native versions:
 
 ## Get Started with Detox
 
-Read the [Getting Started Guide](https://jensoftnet.github.io/Detox/docs/introduction/getting-started) to get Detox running on your app in less than 10 minutes.
+Read the [Getting Started Guide](https://jensoftnet.github.io/Detox/docs/introduction/getting-started) to get Detox running on your app.
 
 ## Documents Site
 
@@ -90,7 +89,3 @@ Dive into Detox core by reading the [Detox Contribution Guide](https://jensoftne
 ## License
 
 - Detox is licensed under the [MIT License](LICENSE)
-
-## Non-English Resources (Community)
-
-- [Getting Started (Brazilian Portuguese)](https://medium.com/quia-digital/iniciando-com-detox-framework-1-4-ce31ad7ae812)

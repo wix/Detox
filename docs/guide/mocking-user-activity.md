@@ -85,7 +85,7 @@ const userActivityBrowsingWeb = {
 };
 ```
 
-Currently supported system-generated activity types:
+Supported system-generated activity types:
 
 - DetoxConstants.userActivityTypes.browsingWeb - Used for associated domains (deep links)
 - DetoxConstants.userActivityTypes.searchableItem - Used for Spotlight search results

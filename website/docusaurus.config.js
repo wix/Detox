@@ -111,11 +111,6 @@ const config = {
             label: 'Contribute'
           },
           {
-            to: 'blog',
-            label: 'Blog',
-            position: 'left'
-          },
-          {
             type: 'docsVersionDropdown',
             position: 'right',
             dropdownActiveClassDisabled: true

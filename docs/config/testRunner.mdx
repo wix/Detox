@@ -217,7 +217,7 @@ All the listed properties vary from mandatory to strongly recommended, and below
    };
    ```
 
-1. `reporters` array should always include a reporter from Detox. We reserve right to add anytime some integration code there. Although currently it is rather empty, not having it puts you under risk every time you upgrade Detox versions.
+1. `reporters` array must include `detox/runners/jest/reporter`.
 
 1. `testEnvironment` is the most important part of the integration. If you need to add something on top of it, please inherit like shown below:
 
