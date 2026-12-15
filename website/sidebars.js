@@ -43,7 +43,6 @@ const sidebars = {
         'guide/mocking-user-notifications',
         'guide/mocking-user-activity',
         'guide/developing-while-writing-tests',
-        'guide/cucumber-js-integration',
         'guide/uninstalling',
       ]
     },
@@ -116,7 +115,6 @@ const sidebars = {
         'api/pilot',
       ]
     },
-    'api/internals',
     {
       type: 'category',
       label: 'Tech Articles',
