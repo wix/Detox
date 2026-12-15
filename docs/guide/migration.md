@@ -4,6 +4,80 @@
 
 We are improving Detox API as we go along, sometimes these changes require us to break the API in order for it to make more sense. These migration guides refer to breaking changes. If a newer version has no entries in this document, it means it does not require special migration steps. Refer to the release notes of the latter builds to learn about their improvements and changes.
 
+## 21.0
+
+Detox 21 runs tests on a Detox server: a process on a Mac that owns the iOS simulators.
+`detox test` starts one on your Mac, or connects to a remote one.
+For a step-by-step diff of a real Detox 20 project, see [GETTING-STARTED-v21.md](https://github.com/JenSoftNet/Detox/blob/master/GETTING-STARTED-v21.md).
+
+### Package name
+
+Detox 21 is published as `@jensoft-net/detox`. Install it under the `detox` name, so that `require('detox')`
+and the `detox/runners/jest/*` paths in your Jest config keep working:
+
+```bash
+npm install --save-dev detox@npm:@jensoft-net/detox
+```
+
+### iOS only
+
+Detox 21 runs iOS simulators only. Selecting an Android configuration fails with an error. Android configurations can stay in the file.
+
+### `client` replaces `session`
+
+A config with a `session` section fails with an error. Remove it.
+To use a remote server, set [`client.server`](../config/client.mdx) and `client.token`:
+
+```diff
+ module.exports = {
+-  session: {
+-    server: 'ws://localhost:8099',
+-  },
++  client: {
++    server: 'ws://192.168.1.20:8080',
++  },
+```
+
+Without `client.server`, `detox test` starts a local Detox server, or attaches to one that is already running.
+See [Connecting to a Remote Detox Server](remote-server.md).
+
+### `detox server` replaces `detox run-server`
+
+[`detox server`](../cli/server.md) starts a Detox server. Its default port is `8080`.
+[`detox relay`](../cli/server.md#detox-relay) gives several servers one address.
+
+### Call `device.launchApp()`
+
+Detox 21 installs the app at init but does not launch it.
+Call `device.launchApp()` before the first `element()`, `expect()` or `waitFor()`:
+
+```js
+beforeAll(async () => {
+  await device.launchApp();
+});
+```
+
+Without it, these calls fail with `DETOX_NOT_INITIALIZED`.
+`behavior.launchApp`, `behavior.init.launchApp`, `behavior.init.reinstallApp` and `behavior.cleanup.shutdownDevice`
+have no effect. See [Behavior](../config/behavior.mdx).
+
+### `--retries` needs the Detox Jest runner
+
+`detox test --retries <n>` and `testRunner.retries` need this line in your Jest config:
+
+```diff
+ module.exports = {
++  runner: 'detox/runners/jest/runner',
+   globalSetup: 'detox/runners/jest/globalSetup',
+```
+
+Without it, a run with retries fails at Jest's global setup.
+
+### `detox/internals` is removed
+
+Remove `require('detox/internals')` from your Jest config and custom test environment.
+To read the configuration name, use `process.env.DETOX_CONFIGURATION`.
+
 ## 20.0
 
 ### No [Mocha] support
