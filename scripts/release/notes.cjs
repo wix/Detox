@@ -53,7 +53,8 @@ function renderNotes({ version, previousTag, sourceSha, commits, repository = ad
   const entries = [];
   const seen = new Set();
   for (const entry of (commits || []).map(parseCommit).filter(Boolean)) {
-    const key = entry.number ? `#${entry.number}` : entry.sha;
+    // A PR merged without squash brings several commits: each feat and fix gets its own line.
+    const key = `${entry.number ?? entry.sha}:${entry.type}:${entry.description}`;
     if (seen.has(key)) continue;
     seen.add(key);
     entries.push(entry);

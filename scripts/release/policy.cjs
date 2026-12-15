@@ -201,7 +201,22 @@ function publicationState(pkg, published) {
   return 'complete';
 }
 
+// The tag the release notes start from. A prerelease lists the changes since the newest earlier
+// release of any kind, a stable release the changes since the previous stable one.
+function previousTag(tags, selected) {
+  const prerelease = version(selected).pre.length > 0;
+  const earlier = tags.filter((tag) => {
+    try {
+      return (prerelease || !version(tag).pre.length) && compareVersions(tag, selected) < 0;
+    } catch {
+      return false;
+    }
+  });
+  return earlier.sort(compareVersions).at(-1) || '';
+}
+
 module.exports = {
+  previousTag,
   check,
   version,
   compareVersions,

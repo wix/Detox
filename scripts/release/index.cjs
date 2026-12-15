@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const adapter = require('./detox.cjs');
-const { check, version, compareVersions, createPlan, isReleaseRunPath } = require('./policy.cjs');
+const { check, compareVersions, createPlan, isReleaseRunPath, previousTag } = require('./policy.cjs');
 const { githubClient, registryVersion } = require('./http.cjs');
 const {
   prefix,
@@ -122,18 +122,7 @@ async function plan(github) {
       `Native CI is not ready for publication: ${error.message}. This dry run only verifies package preparation.`
     );
   }
-  const tags = exec('git', ['tag', '--merged', context.sha])
-    .trim()
-    .split('\n')
-    .filter((tag) => {
-      try {
-        return !version(tag).pre.length && compareVersions(tag, pkg.version) < 0;
-      } catch {
-        return false;
-      }
-    })
-    .sort(compareVersions);
-  manifest.previousTag = tags.at(-1) || '';
+  manifest.previousTag = previousTag(exec('git', ['tag', '--merged', context.sha]).trim().split('\n'), pkg.version);
   check(
     manifest.previousTag,
     'No preceding reachable stable tag; define the initial release baseline before publishing'

@@ -11,6 +11,7 @@ const {
   assertNativeJob,
   assertReleaseContext,
   isReleaseRunPath,
+  previousTag,
 } = require('./policy.cjs');
 
 const context = {
@@ -181,4 +182,11 @@ test('resume rejects dry-run records, foreign packages, and unsafe artifact path
   );
   assert.throws(() => validateManifest({ ...manifest, packages: [] }));
   assert.throws(() => validateManifest({ ...manifest, documentationVersion: '../8.x' }));
+});
+
+test('release notes of a prerelease start at the newest earlier tag, of a stable release at the previous stable one', () => {
+  const tags = ['20.51.4', '21.0.0-alpha.5', '21.0.0-rc.1', 'not-a-version', ''];
+  assert.equal(previousTag(tags, '21.0.0-alpha.6'), '21.0.0-alpha.5');
+  assert.equal(previousTag(tags, '21.0.0'), '20.51.4');
+  assert.equal(previousTag([], '21.0.0'), '');
 });

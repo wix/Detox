@@ -38,15 +38,16 @@ test('groups feat/fix commits by platform scope and omits other types', () => {
   assert.ok(markdown.indexOf('## Android') < markdown.indexOf('## General'));
 });
 
-test('deduplicates commits of one PR and renders nothing but the header without entries', () => {
+test('lists each commit of one PR once and renders nothing but the header without entries', () => {
   const markdown = renderNotes({
     version: '20.52.0',
     previousTag: '',
     sourceSha: sha,
-    commits: [commit(1, 'fix: one', pr(8)), commit(2, 'fix: two', pr(8)), commit(3, 'test: x')],
+    commits: [commit(1, 'fix: one', pr(8)), commit(2, 'fix: two', pr(8)), commit(3, 'fix: one', pr(8)), commit(4, 'test: x')],
   });
-  assert.equal((markdown.match(/\/pull\/8\)/g) || []).length, 1);
-  assert.doesNotMatch(markdown, /two|Full changes/);
+  assert.equal((markdown.match(/\/pull\/8\)/g) || []).length, 2);
+  assert.match(markdown, /- Two /);
+  assert.doesNotMatch(markdown, /Full changes/);
   assert.equal(
     renderNotes({ version: '1.0.0', previousTag: '', sourceSha: sha, commits: [] }).trim().split('\n').length,
     3
