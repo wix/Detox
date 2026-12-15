@@ -14,7 +14,7 @@ npx detox server [options]
 | --max-pool \<n\>             | DETOX_SERVER_MAX_POOL       | Maximum number of simulators. Default: `4`.                            |
 | --log-level \<level\>        | DETOX_SERVER_LOG_LEVEL      | `error`, `warn`, `info` or `debug`. Default: `info`.                   |
 | --help                       |                             | Show all options.                                                      |
-| --restart                    |                             | Restart the local server that `detox test` starts, with the default pool. |
+| --restart                    |                             | Restart the local server that `detox test` starts. Its pool is sized to this Mac. Cannot be combined with the other options. |
 
 When the server is ready, it prints the URL that clients use:
 
