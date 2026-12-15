@@ -32,4 +32,4 @@ export { toOutline, COLLAPSE_FROM, type OutlineOptions } from './outline';
 export { toFailures, innermostFailures, errorLinesOf, ticksAround, failed, type FailuresOptions } from './failures';
 export { selectUnder, matchesUnder, type Selection } from './subtree';
 export { formatDuration, lineNameOf, plainNameOf, durationOf, formatTick, layoutColumns } from './format';
-export { describeRpc, describeInvocation, describeMatcher, describeDeviceQuery, describeDevice, describeApp, describeConnection, describeSpawn, describeOutcome } from './names';
+export { describeRpc, describeInvocation, describeMatcher, describeDeviceQuery, describeDevice, describeApp, describeConnection, describeSpawn, describeOutcome, shellToken } from './names';

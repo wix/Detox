@@ -138,7 +138,7 @@ export function describeRpc(method: string, params: unknown): string {
 const SPAWN_NAME_MAX = 96;
 
 /** A token as a shell would need it typed: bare when plain, quoted when not. */
-function shellToken(token: string): string {
+export function shellToken(token: string): string {
   return /^[A-Za-z0-9_@%+=:,./-]+$/.test(token) ? token : JSON.stringify(token);
 }
 

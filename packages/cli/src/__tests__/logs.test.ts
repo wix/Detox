@@ -15,7 +15,7 @@ import { UsageError } from '../errors';
 import { httpOriginOf, resolveLogsServer, type LogsServer } from '../logs-server';
 import { createLogsHttp, type LogsHttp, type RunIndexRow } from '../logs-http';
 import { formatIndexRow, runLogs, type LogsIo } from '../logs';
-import { formatRunLines, GATED_HINT, readRunRows } from '../run-lines';
+import { formatFailureLines, formatRunLines, GATED_HINT, readRunRows } from '../run-lines';
 
 describe('parseLogsArgv', () => {
   it('reads the run id, the views, --under, --out and the config selectors', () => {
@@ -252,6 +252,10 @@ describe('the run lines detox test prints last', () => {
       'detox run b → http://h:1/v1/runs/b/perfetto',
     ]);
     expect(formatRunLines([{ runId: 'c', serverUrl: 'ws://h:1', viewerUrl: 'u', gated: false }])).toEqual(['detox run c → u']);
+    expect(formatFailureLines(rows, {})).toEqual(['failures: detox logs a --failures', 'failures: detox logs b --failures']);
+    expect(formatFailureLines(rows.slice(0, 1), { configuration: 'ios.sim', configPath: 'e2e/my config.js' })).toEqual([
+      'failures: detox logs a --failures -c ios.sim -C "e2e/my config.js"',
+    ]);
     expect(readFileSync(path.join(dir, 'runs', '3.jsonl'), 'utf8')).toContain('"nope"');
   });
 });

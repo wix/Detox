@@ -4,12 +4,16 @@
  * the jest environment appended beside the config snapshot
  * (`runs/<worker pid>.jsonl`, see compat's `run-rows.ts`). Printed
  * whatever jest's exit code, and even when a worker died — whatever rows
- * exist are named. A gated server gets the `#token=` hint once.
+ * exist are named. A gated server gets the `#token=` hint once. A failed
+ * run then names the command that reads each run's failures.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { shellToken } from '@detox-remote/perfetto';
 import { isRunRow, runRowsDir, type RunRow } from '@detox-remote/protocol';
+
+import type { ResolveFlags } from './resolve';
 
 export type { RunRow } from '@detox-remote/protocol';
 
@@ -53,4 +57,13 @@ export function formatRunLines(rows: readonly RunRow[]): string[] {
     if (row.gated) hinted = true;
     return `detox run ${row.runId} → ${row.viewerUrl}${hint}`;
   });
+}
+
+/** `failures: detox logs <runId> --failures`, one per run, with the `-c`/`-C` the run was given so the same server is read. */
+export function formatFailureLines(rows: readonly RunRow[], flags: ResolveFlags): string[] {
+  const selection = [
+    ...(flags.configuration !== undefined ? ['-c', flags.configuration] : []),
+    ...(flags.configPath !== undefined ? ['-C', flags.configPath] : []),
+  ];
+  return rows.map((row) => `failures: ${['detox', 'logs', row.runId, '--failures', ...selection].map(shellToken).join(' ')}`);
 }

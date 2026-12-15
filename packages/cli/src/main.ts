@@ -34,7 +34,7 @@ import { resolveRun, resolveServing } from './resolve';
 import { writeSnapshotFile, deleteSnapshotFile } from './io';
 import { ensureLocalHelper, machineHelperPool, readLocalHelperAddress, restartLocalHelper } from './local-helper';
 import { runLogs } from './logs';
-import { formatRunLines, readRunRows } from './run-lines';
+import { formatFailureLines, formatRunLines, readRunRows } from './run-lines';
 import {
   frameworkCacheDirs,
   frameworkCacheUsage,
@@ -98,7 +98,8 @@ Before a run against a local server, \`detox test\` does what
 \`detox build-framework-cache\` does; a component already built is skipped.
 
 \`detox test\` ends by naming every run it made — \`detox run <id> → <viewer URL>\` —
-and \`detox logs <id>\` reads it back as text (\`detox logs --help\`).
+and \`detox logs <id>\` reads it back as text (\`detox logs --help\`). A failed
+run ends with \`failures: detox logs <id> --failures\`, the command that shows what failed.
 
 \`detox server --help\` and \`detox relay --help\` describe the serving verbs.
 `;
@@ -206,23 +207,25 @@ async function runTest(rest: readonly string[]): Promise<void> {
   process.on('SIGHUP', onSignal);
 
   // The last thing printed, whatever the exit code (spec 013): every run a
-  // worker opened, by id and viewer URL — read before the snapshot dir goes,
-  // and written with a callback: stdout to a pipe is asynchronous on macOS,
-  // and `process.exit` right behind a bare `console.log` can drop the line.
-  const nameRuns = (then: () => void): void => {
-    const lines = formatRunLines(readRunRows(snapshotPath));
+  // worker opened, by id and viewer URL, and after a failed run the command
+  // that reads its failures — read before the snapshot dir goes, and written
+  // with a callback: stdout to a pipe is asynchronous on macOS, and
+  // `process.exit` right behind a bare `console.log` can drop the line.
+  const nameRuns = (failed: boolean, then: () => void): void => {
+    const rows = readRunRows(snapshotPath);
+    const lines = [...formatRunLines(rows), ...(failed ? formatFailureLines(rows, split) : [])];
     if (lines.length === 0) return then();
     process.stdout.write(`${lines.join('\n')}\n`, () => then());
   };
 
   child.on('error', (err) => {
-    nameRuns(() => {
+    nameRuns(false, () => {
       cleanup();
       fail(`detox test: could not spawn the test runner \`${invocation.command}\`: ${err.message}`);
     });
   });
   child.on('close', (code, signalCode) => {
-    nameRuns(() => {
+    nameRuns(code !== null && code !== 0, () => {
       cleanup();
       // The runner's exit code propagates verbatim (CI matrices key on it);
       // a signal-killed runner exits non-zero (exact code unpinned).

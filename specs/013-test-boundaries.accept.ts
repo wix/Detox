@@ -205,10 +205,11 @@ void test('detox test prints the run id and viewer URL last; detox logs prints t
   const stdoutLines = nonEmptyLines(result.stdout);
   const runLines = stdoutLines.filter((l) => RUN_LINE_RE.test(l));
   assert.equal(runLines.length, 1, `exactly one run line, stdout:\n${result.stdout}`);
-  assert.equal(stdoutLines[stdoutLines.length - 1], runLines[0], 'the run line is the last thing on stdout');
+  assert.equal(stdoutLines[stdoutLines.length - 2], runLines[0], 'the run line comes right before the failures command');
   const runMatch = RUN_LINE_RE.exec(runLines[0]);
   assert.ok(runMatch);
   const runId = runMatch[1];
+  assert.equal(stdoutLines[stdoutLines.length - 1], `failures: detox logs ${runId} --failures -c ios.sim`, 'a failed run ends naming the command that reads its failures');
   assert.ok(runMatch[3] !== undefined, 'this server is gated, so the first line carries the #token hint');
   assert.ok(!result.output.includes(token), 'the token itself appears in no output line');
   const viewerUrl = new URL(runMatch[2]);
