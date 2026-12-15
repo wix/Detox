@@ -10,26 +10,39 @@ The format of Detox config allows you to define inside it multiple device config
 
 ## Examples
 
-```json
+```js
 {
-  "type": "ios.simulator",
-  "device": {
-    // one of these or a combination of them
-    "id": "D53474CF-7DD1-4673-8517-E75DAD6C34D6",
-    "type": "iPhone 11 Pro",
-    "name": "MySim",
-    "os": "iOS 13.0"
+  type: 'ios.simulator',
+  device: {
+    type: 'iPhone 15',
+    os: 'iOS 17.5',
+  },
+}
+```
+
+A string is a shorthand for `type`, or for `type` and `os`:
+
+```js
+{
+  type: 'ios.simulator',
+  device: 'iPhone 15, iOS 17.5',
+}
+```
+
+To use one simulator, match it by its UDID:
+
+```js
+{
+  type: 'ios.simulator',
+  device: {
+    id: 'D53474CF-7DD1-4673-8517-E75DAD6C34D6',
   },
 }
 ```
 
 ## Properties
 
-A device config can have the following params:
-
-| Configuration Params | Details                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `type`               | _**Required.** String Literal_. Mandatory property to discern device types, e.g. `ios.simulator`.                                                                                                                                                                                                                                                                                                                                       |
-| `device`             | _**Required.** Object._ Device query, e.g. `{ "byType": "iPhone 11 Pro" }` for iOS simulator.                                                                                                                                                                                                                                                      |
-| `bootArgs`           | _Optional. String._ <br/> Supply an extra _String_ of arguments to `xcrun simctl boot ...`.                                                                                                                                                                                                                                                                                                          |
-| `headless`           | _Optional. Boolean._ `false` by default. When set to `true`, it tells Detox to not open the iOS Simulator app.                                                                                                                                                                                                                                                                               |
+| Property | Details |
+| -------- | ------- |
+| `type`   | _**Required.** String._ The device type: `ios.simulator`. |
+| `device` | _Optional. Object or string._ The device query. Keys: `type` (the simulator model, e.g. `iPhone 15`), `os` (e.g. `iOS 17.5`), `id` (the simulator UDID). Without it, the server picks any simulator. |
