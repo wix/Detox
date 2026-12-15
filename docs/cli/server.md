@@ -54,4 +54,4 @@ When the relay is ready, it prints the URL that clients use:
 
 Run `npx detox server --help` and `npx detox relay --help` for all options.
 
-On a Mac without a Detox project, use the package name: `npx -y @jensoft-net/detox@21.0.0-alpha.5 server`, `npx -y @jensoft-net/detox@21.0.0-alpha.5 relay`.
+On a Mac without a Detox project, use the package name: `npx -y @jensoft-net/detox server`, `npx -y @jensoft-net/detox relay`.

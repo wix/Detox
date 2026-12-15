@@ -15,10 +15,11 @@ The server Mac needs:
 Build the Detox framework once for this Mac's Xcode, then start the server:
 
 ```bash
-npx -y @jensoft-net/detox@21.0.0-alpha.5 build-framework-cache
-DETOX_SERVER_TOKEN='<a secret, at least 8 characters>' npx -y @jensoft-net/detox@21.0.0-alpha.5 server --host 0.0.0.0
+npx -y @jensoft-net/detox build-framework-cache
+DETOX_SERVER_TOKEN='<a secret, at least 8 characters>' npx -y @jensoft-net/detox server --host 0.0.0.0
 ```
 
+- `npx` runs the latest Detox. To match a project that pins an older one, name it: `npx -y @jensoft-net/detox@<version> server`.
 - `--host 0.0.0.0` accepts connections from other machines. Without it, the server listens on `127.0.0.1` only.
 - The default port is `8080`. Use `--port` to change it.
 - Without a token, anyone who can reach the port can use the server.

@@ -6,7 +6,7 @@ Detox 20 project.
 In the project, install Detox 21 under the `detox` name:
 
 ```sh
-npm install --save-dev detox@npm:@jensoft-net/detox@21.0.0-alpha.5
+npm install --save-dev detox@npm:@jensoft-net/detox
 ```
 
 ## 1. `.detoxrc.js`
@@ -47,8 +47,8 @@ Each Mac needs Xcode, Node.js 24 and `applesimutils`. Give each node its own
 token, at least 8 characters:
 
 ```sh
-npx -y @jensoft-net/detox@21.0.0-alpha.5 build-framework-cache
-DETOX_SERVER_TOKEN='<node token>' npx -y @jensoft-net/detox@21.0.0-alpha.5 server --host 0.0.0.0 --max-pool 4
+npx -y @jensoft-net/detox build-framework-cache
+DETOX_SERVER_TOKEN='<node token>' npx -y @jensoft-net/detox server --host 0.0.0.0 --max-pool 4
 ```
 
 Run it from `$HOME`, not inside a project. `--max-pool` = simulators at once;
@@ -64,7 +64,7 @@ cat > nodes.json <<'JSON'
 ]
 JSON
 
-DETOX_RELAY_TOKEN='<relay token>' npx -y @jensoft-net/detox@21.0.0-alpha.5 relay --host 0.0.0.0 --port 8099 --nodes nodes.json
+DETOX_RELAY_TOKEN='<relay token>' npx -y @jensoft-net/detox relay --host 0.0.0.0 --port 8099 --nodes nodes.json
 ```
 
 `nodes.json` holds tokens: keep it out of the repository. CI sets
