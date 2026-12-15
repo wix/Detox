@@ -82,6 +82,8 @@ export interface DriverAllocateArgs {
   signal?: AbortSignal;
   /** Fires when a real boot is about to run — never on a warm device (spec 002 test 4); the core narrates a `boot` child. */
   onBootStart?: () => void;
+  /** A line of narration for the caller's progress channel (`Creating a new iPhone 17 simulator …`). */
+  onProgress?: (message: string) => void;
 }
 
 /** Verbatim onto the allocation response: the wire descriptor, the display name, the OS. */

@@ -3,6 +3,7 @@ import type { DeviceInfo } from '@detox-remote/driver-ios';
 import { DetoxErrorCode } from '@detox-remote/core';
 
 import { DetoxServerImpl } from '../DetoxServerImpl';
+import { serverLog } from '../log-sink';
 import type { DevicePool } from '@detox-remote/driver-ios';
 import type { DetoxServerPeer } from '../DetoxServerPeer';
 import { iosHost, type IosHost } from './_ios-harness';
@@ -517,6 +518,32 @@ describe('a non-simulator device type', () => {
     await expect(allocate({ type: 'android.emulator' }, {})).rejects.toMatchObject({
       code: DetoxErrorCode.DETOX_NO_MATCHING_DEVICE,
     });
+  });
+});
+
+describe('creating a simulator for an allocation', () => {
+  it('says so in the server log and on the allocation\'s progress channel', async () => {
+    const info = vi.spyOn(serverLog, 'info').mockImplementation(() => undefined);
+    try {
+      const server = makeServer({
+        devices: [],
+        creatableDeviceType: async () => ({
+          deviceTypeIdentifier: 'com.apple.CoreSimulator.SimDeviceType.iPhone-17',
+          runtime: { identifier: 'com.apple.CoreSimulator.SimRuntime.iOS-26-5', name: 'iOS 26.5', version: '26.5' },
+        }),
+        create: async () => 'new-udid',
+      });
+      const allocate = call<AllocateParams, AllocateResponse>(server.handlers, 'allocateDevice');
+      const progress: unknown[] = [];
+      const allocation = await allocate({ type: 'ios.simulator', device: { model: 'iPhone 17' } }, { progress: (v) => progress.push(v) });
+
+      const message = 'Creating a new iPhone 17 simulator (iOS 26.5); its first boot takes several minutes';
+      expect(allocation.device.udid).toBe('new-udid');
+      expect(progress).toContainEqual({ op: 'allocateDevice', kind: 'progress', message });
+      expect(info).toHaveBeenCalledWith(message, expect.objectContaining({ model: 'iPhone 17', runtime: 'com.apple.CoreSimulator.SimRuntime.iOS-26-5' }));
+    } finally {
+      info.mockRestore();
+    }
   });
 });
 

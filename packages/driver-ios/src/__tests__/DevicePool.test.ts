@@ -511,15 +511,18 @@ describe('DevicePool create path (spec 002)', () => {
     const { simulatorOps } = fakeSimulatorOps({ creatable });
     const pool = poolOf(simulatorOps, 4);
 
+    const progress: string[] = [];
     const result = await pool.allocate({
      allocationId: nextAllocationId(),
       query: { byType: 'iPhone 16 Pro' },
       requestedType: 'ios.simulator',
+      onProgress: (message) => progress.push(message),
     });
 
     expect(result.created).toBe(true);
     expect(result.device.name).toBe('iPhone 16 Pro');
     expect(pool.busyCount).toBe(1);
+    expect(progress).toEqual(['Creating a new iPhone 16 Pro simulator (iOS 26.5); its first boot takes several minutes']);
   });
 
   /**

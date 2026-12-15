@@ -81,6 +81,8 @@ export interface AllocateArgs {
   filter?: (device: DeviceInfo) => boolean;
   /** The public device type the query came from — error payloads only. */
   requestedType?: string;
+  /** A line of narration for the caller's progress channel: a simulator is being created. */
+  onProgress?: (message: string) => void;
 }
 
 export interface AllocateResult {
@@ -409,7 +411,7 @@ export class DevicePool {
       const creatable = await this._creatable(args);
       if (!creatable) throw this._refuseNoMatch(args);
       this._requireCapacity();
-      return this._createAndClaim(allocationId, creatable, signal);
+      return this._createAndClaim(args, creatable);
     }
 
     this._requireCapacity();
@@ -434,7 +436,7 @@ export class DevicePool {
     // a creatable query gets one more simulator of its type. A query that
     // cannot create (byId, a byName other than the model) refuses typed.
     const creatable = await this._creatable(args);
-    if (creatable) return this._createAndClaim(allocationId, creatable, signal);
+    if (creatable) return this._createAndClaim(args, creatable);
 
     // @issue DTX-6224: DETOX_POOL_EXHAUSTED stays even when every match is unknown (the reconcile loop returns them); the message must not say "busy".
     const unknown = devices.filter((d) => this._unknown.has(d.udid)).map((d) => d.udid);
@@ -449,14 +451,20 @@ export class DevicePool {
     );
   }
 
-  /** Creates one simulator of the creatable type and claims it; the caller has checked capacity. */
+  /**
+   * Creates one simulator of the creatable type and claims it; the caller has
+   * checked capacity. Said in the server log and on the caller's progress
+   * channel: a new simulator's first boot takes minutes.
+   */
   private async _createAndClaim(
-    allocationId: string,
+    { allocationId, signal, onProgress }: AllocateArgs,
     creatable: CreatableDevice,
-    signal?: AbortSignal,
   ): Promise<AllocateResult> {
     this._makeRoom();
     const { model, deviceTypeIdentifier, runtime } = creatable;
+    const message = `Creating a new ${model} simulator (${runtime.name}); its first boot takes several minutes`;
+    this._log.info(message, { allocationId, model, runtime: runtime.identifier });
+    onProgress?.(message);
     const udid = await this._createWithRollback({
       name: model,
       deviceTypeIdentifier,

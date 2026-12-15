@@ -192,9 +192,9 @@ export class IosSimulatorDriver implements DeviceDriver, PoolDriver {
    * and the boot runs here so a caller that walks away mid-boot leaves
    * nothing behind: the claim is unwound the way a cancelled allocation is.
    */
-  async allocate({ allocationId, device, requestedType, signal, onBootStart }: DriverAllocateArgs): Promise<DeviceLease> {
+  async allocate({ allocationId, device, requestedType, signal, onBootStart, onProgress }: DriverAllocateArgs): Promise<DeviceLease> {
     const query = this.query(device);
-    const result = await this.pool.allocate({ allocationId, query, signal, requestedType });
+    const result = await this.pool.allocate({ allocationId, query, signal, requestedType, onProgress });
     const lease = new IosSimulatorLease({ driver: this, pool: this.pool, result });
     try {
       await lease.initialBoot({ signal, onBootStart });

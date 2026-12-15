@@ -394,6 +394,7 @@ export class DetoxServerImpl {
         requestedType: type,
         signal: ctx.signal,
         onBootStart: boot.onBootStart,
+        onProgress: (message) => narrate({ op: 'allocateDevice', kind: 'progress', message }),
       });
     } catch (err) {
       boot.end(false);
