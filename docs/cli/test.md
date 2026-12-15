@@ -34,4 +34,18 @@ When [`client.server`](../config/client.mdx#clientserver-string) is not set, `de
 
 When `client.server` is set, `detox test` uses that server. See [Connecting to a Remote Detox Server](../guide/remote-server.md).
 
-When the run ends, `detox test` prints the ID of each run it made. `npx detox logs <id>` prints the log of that run.
+When the run ends, `detox test` prints a line for each run it made, with the run ID and a link to the run's log viewer.
+After a failed run, it also prints the command that shows what failed:
+
+```plain text
+detox run <runId> → <viewer URL>
+failures: detox logs <runId> --failures
+```
+
+`npx detox logs` lists the runs on the server. Each row ends with the number of lines in the run's log:
+
+```plain text
+<runId>  <started at>  ended  1234 lines
+```
+
+`npx detox logs <runId>` prints the log of one run.

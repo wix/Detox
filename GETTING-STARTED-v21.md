@@ -132,9 +132,12 @@ dead but harmless; `jest-allure2-reporter` goes quiet with them.
 
 ```sh
 CI=1 npx detox test
-CI=1 npx detox logs            # every run
+CI=1 npx detox logs            # every run, one row each, ending with its line count
 CI=1 npx detox logs <runId>    # one run, as text
 ```
+
+A failed `detox test` ends with a `failures: detox logs <runId> --failures`
+line for each run. Run it to see what failed.
 
 `detox logs` shows which node a run landed on. From your laptop, no project
 needed:

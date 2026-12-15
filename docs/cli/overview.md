@@ -25,9 +25,10 @@ npx detox <command> [options]
 
 ## Options
 
-| Options    | Description |
-| ---------- | ----------- |
-| -h, --help | Show help   |
+| Options       | Description                |
+| ------------- | -------------------------- |
+| -v, --version | Print the Detox version    |
+| -h, --help    | Show help                  |
 
 [test]: test.md
 
