@@ -8,7 +8,7 @@ We are improving Detox API as we go along, sometimes these changes require us to
 
 Detox 21 runs tests on a Detox server: a process on a Mac that owns the iOS simulators.
 `detox test` starts one on your Mac, or connects to a remote one.
-For a step-by-step diff of a real Detox 20 project, see [GETTING-STARTED-v21.md](https://github.com/JenSoftNet/Detox/blob/master/GETTING-STARTED-v21.md).
+To move a Detox 20 project to two Macs that share one test run, see [MIGRATING-FARM-FROM-20.md](https://github.com/JenSoftNet/Detox/blob/master/MIGRATING-FARM-FROM-20.md).
 
 ### Package name
 

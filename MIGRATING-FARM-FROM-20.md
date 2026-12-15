@@ -1,4 +1,4 @@
-# Two Macs, one test run
+# Migrating a Detox 20 project to a two-Mac farm
 
 Mac A (CI) runs a node and the relay; Mac B runs a node. Diffs are against a
 Detox 20 project.
