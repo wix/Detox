@@ -308,6 +308,12 @@ async function doInit(config: CompatConfig, signal?: AbortSignal): Promise<void>
       type: config.deviceType ?? 'ios.simulator',
       device: config.device,
       signal,
+      // The server's narration (a simulator being created, a cold boot) on
+      // the worker's stderr as it arrives, where the fate warnings go: a
+      // first boot takes minutes and must not look like a hang.
+      onProgress: (event) => {
+        if (event.message !== undefined) console.warn(`detox: ${event.message}`);
+      },
     });
     for (const app of apps) {
       if (app.binaryPath !== undefined) {

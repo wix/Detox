@@ -228,6 +228,28 @@ describe('init and the device identity surface', () => {
     expect(device.name).toBe('iPhone 17');
   });
 
+  it('prints the allocation\'s progress messages on stderr, one line each, as they arrive', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const initPromise = init({ server: { url: 'ws://fake-host/detox' }, apps: [] });
+      const server = connectFakeServer();
+      server.onRequest('allocateDevice', async (_params, ctx) => {
+        ctx.progress({ op: 'allocateDevice', kind: 'progress', message: 'Creating a new iPhone 17 simulator (iOS 26.5); its first boot takes several minutes' });
+        ctx.progress({ op: 'boot', kind: 'begin', message: 'Booting a matching ios.simulator device' });
+        ctx.progress({ op: 'boot', kind: 'end', ok: true });
+        return allocation;
+      });
+      server.onRequest('releaseDevice', async () => ({ released: true }));
+      await initPromise;
+      expect(warn.mock.calls).toEqual([
+        ['detox: Creating a new iPhone 17 simulator (iOS 26.5); its first boot takes several minutes'],
+        ['detox: Booting a matching ios.simulator device'],
+      ]);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   /**
    * @issue DTX-4005
    * A cleanup racing an in-flight init waits it out, then tears down what the init installed —
