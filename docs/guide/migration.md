@@ -343,6 +343,7 @@ module.exports = {
   testTimeout: 120000,
   verbose: true,
 // highlight-start
+  runner: 'detox/runners/jest/runner',
   reporters: ['detox/runners/jest/reporter'],
   globalSetup: 'detox/runners/jest/globalSetup',
   globalTeardown: 'detox/runners/jest/globalTeardown',
@@ -351,7 +352,9 @@ module.exports = {
 };
 ```
 
-Let's focus on lines 5-8:
+Let's focus on lines 5-9:
+
+5. Detox 21: add the Detox Jest runner. `detox test --retries` and `testRunner.retries` need it. Without retries, it runs every file once, like Jest's default runner.
 
 5. Add the new Detox reporter as the first one to your existing `reporters: [...]` array or create that property
    like we show. It is a reserved reporter for Detox core logic, so it does not affect your logs or any other output –
