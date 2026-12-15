@@ -34,9 +34,9 @@ export interface LogsDeps {
 /** Exit 2: a usage or config refusal, one line, never a stack. */
 export const LOGS_REFUSAL_EXIT = 2;
 
-/** `<runId>  <startedAt>  <ended|live>  <lines>` */
+/** `<runId>  <startedAt>  <ended|live>  <n> lines` — `lastSeq` is the number of lines the run's log holds. */
 export function formatIndexRow(row: RunIndexRow): string {
-  return `${row.runId}  ${row.startedAt}  ${row.endedAt !== undefined ? 'ended' : 'live'}  ${String(row.lastSeq)}`;
+  return `${row.runId}  ${row.startedAt}  ${row.endedAt !== undefined ? 'ended' : 'live'}  ${String(row.lastSeq)} line${row.lastSeq === 1 ? '' : 's'}`;
 }
 
 function renderView(lines: TraceLogLine[], argv: LogsArgv, runId: string, headings: boolean): string {

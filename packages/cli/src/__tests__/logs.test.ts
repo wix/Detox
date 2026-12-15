@@ -170,8 +170,9 @@ describe('runLogs', () => {
   it('lists runs, prints the outline / --all / --failures / --json, narrows with --under, saves with --out', async () => {
     const h = harness();
     expect(await h.run([])).toBe(0);
-    expect(h.out.at(-1)).toBe('run-1  2026-08-28T00:00:00.000Z  ended  9\n');
-    expect(formatIndexRow({ runId: 'r', startedAt: 's', bytes: 0, lastSeq: 3, openHandlers: 1 })).toBe('r  s  live  3');
+    expect(h.out.at(-1)).toBe('run-1  2026-08-28T00:00:00.000Z  ended  9 lines\n');
+    expect(formatIndexRow({ runId: 'r', startedAt: 's', bytes: 0, lastSeq: 3, openHandlers: 1 })).toBe('r  s  live  3 lines');
+    expect(formatIndexRow({ runId: 'r', startedAt: 's', bytes: 0, lastSeq: 1, openHandlers: 0 })).toBe('r  s  live  1 line');
 
     expect(await h.run(['run-1'])).toBe(0);
     expect(h.out.at(-1)).toMatch(/^run run-1 · .*\ne2e\/a\.test\.js .*\n {2}passes .*\n {4}allocateDevice udid X ✗ 2001 .*\n$/);
