@@ -119,16 +119,13 @@ interface ExecSimctlArgs {
   timeout?: number;
   /** Extra child environment (`SIMCTL_CHILD_*` injection — spec 003). */
   env?: Readonly<Record<string, string>>;
+  /** A failure that is the state the caller wants — see `ExecOpts.expected`. */
+  expected?: ExecOpts['expected'];
 }
 
 interface ExecApplesimutilsArgs {
   args: readonly string[];
   signal?: AbortSignal;
-}
-
-/** The slice of an exec error we actually inspect. */
-interface ExecErrorLike {
-  stderr?: string;
 }
 
 interface MergeLaunchArgsInput {
@@ -610,15 +607,15 @@ export class SimulatorOps {
     const isBooted = await this._isBooted({ udid, signal });
     if (!isBooted) return false;
 
-    try {
-      await this._execSimctl({ args: ['shutdown', udid], signal, timeout: TEARDOWN_TIMEOUT_MS });
-    } catch (err: unknown) {
-      // Lost the race against another shutdown — the state we wanted anyway.
-      const stderr = (err as ExecErrorLike).stderr ?? '';
-      if (stderr.includes('Unable to shutdown device in current state')) return false;
-      throw err;
-    }
-    return true;
+    // Lost the race against another shutdown — the state we wanted anyway.
+    const lostRace = (stderr: string): boolean => stderr.includes('Unable to shutdown device in current state');
+    const { stderr } = await this._execSimctl({
+      args: ['shutdown', udid],
+      signal,
+      timeout: TEARDOWN_TIMEOUT_MS,
+      expected: (outcome) => lostRace(outcome.stderr),
+    });
+    return !lostRace(stderr);
   }
 
   /**
@@ -855,29 +852,24 @@ export class SimulatorOps {
     tolerateDownDevice,
   }: TerminateAppArgs): Promise<void> {
     refuseFlagShaped('bundle id', bundleId);
-    try {
-      await this._execSimctl({
-        args: ['terminate', udid, bundleId],
-        signal,
-        retries: 0,
-        timeout: TERMINATE_TIMEOUT_MS,
-      });
-    } catch (err: unknown) {
-      const stderr = (err as ExecErrorLike).stderr ?? '';
-      if (stderr.includes('not currently running') || stderr.includes('found nothing to terminate')) return;
-      // simctl's wording for a device that is not booted (and for one erased
-      // out from under us). Same meaning as the two above for a compensation:
-      // nothing of ours is running there.
-      if (
-        tolerateDownDevice &&
-        (stderr.includes('Unable to lookup in current state: Shutdown') ||
-          stderr.includes('current state: Shutting Down') ||
-          stderr.includes('Invalid device'))
-      ) {
-        return;
-      }
-      throw err;
-    }
+    // Nothing to terminate (simctl exits 3) is the state a terminate wants:
+    // the call resolves and the child's record ends ok.
+    await this._execSimctl({
+      args: ['terminate', udid, bundleId],
+      signal,
+      retries: 0,
+      timeout: TERMINATE_TIMEOUT_MS,
+      expected: ({ stderr }) =>
+        stderr.includes('not currently running') ||
+        stderr.includes('found nothing to terminate') ||
+        // simctl's wording for a device that is not booted (and for one erased
+        // out from under us). Same meaning as the two above for a compensation:
+        // nothing of ours is running there.
+        (tolerateDownDevice === true &&
+          (stderr.includes('Unable to lookup in current state: Shutdown') ||
+            stderr.includes('current state: Shutting Down') ||
+            stderr.includes('Invalid device'))),
+    });
   }
 
   /**
@@ -1065,8 +1057,8 @@ export class SimulatorOps {
     return Object.entries(args).map(([k, v]) => [`-${k}`, v]);
   }
 
-  private _execSimctl({ args, signal, retries = 1, timeout, env }: ExecSimctlArgs): Promise<ExecResult> {
-    return this._exec({ file: '/usr/bin/xcrun', args: ['simctl', ...args], signal, retries, timeout, env });
+  private _execSimctl({ args, signal, retries = 1, timeout, env, expected }: ExecSimctlArgs): Promise<ExecResult> {
+    return this._exec({ file: '/usr/bin/xcrun', args: ['simctl', ...args], signal, retries, timeout, env, expected });
   }
 
   /**

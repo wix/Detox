@@ -165,6 +165,21 @@ describe('execWithRetries — the spawn spans (spec 013)', () => {
     expect(spans[2].end).not.toHaveProperty('exitCode');
   });
 
+  it('records a failure the caller expects as ok with its exit code, and resolves with its streams', async () => {
+    const { spans, trace } = tracing();
+    const script = 'echo out; echo found nothing to terminate >&2; exit 3';
+    const result = await requestScope.run(trace, () =>
+      execWithRetries({ file: '/bin/sh', args: ['-c', script], expected: ({ exitCode, stderr }) => exitCode === 3 && stderr.includes('nothing to terminate') }),
+    );
+    expect(result).toEqual({ stdout: 'out\n', stderr: 'found nothing to terminate\n' });
+    expect(spans[0].end).toMatchObject({ ok: true, exitCode: 3 });
+
+    await expect(
+      requestScope.run(trace, () => execWithRetries({ file: '/bin/sh', args: ['-c', 'exit 4'], expected: ({ exitCode }) => exitCode === 3 })),
+    ).rejects.toThrow();
+    expect(spans[1].end).toMatchObject({ ok: false, exitCode: 4 });
+  });
+
   it('names an xcrun child by its subcommand', async () => {
     const { spans, trace } = tracing();
     await expect(requestScope.run(trace, () => execWithRetries({ file: '/no/such/xcrun', args: ['simctl', 'list'] }))).rejects.toThrow();

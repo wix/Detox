@@ -35,6 +35,12 @@ export interface ExecOpts {
    * it carries the launch payload.
    */
   env?: Readonly<Record<string, string>>;
+  /**
+   * A failure the caller wants (`simctl terminate` of an app that is not
+   * running): the span ends `ok` with the child's exit code, and the call
+   * resolves with the child's streams instead of rejecting.
+   */
+  expected?: (outcome: SpawnEnd) => boolean;
 }
 
 /** The slice of an `execFile` rejection the spawn record reads. */
@@ -75,7 +81,7 @@ export function spawnOutcomeOf(err: unknown): SpawnEnd {
  * @issue DTX-6134: `execFile`, not `exec` — arguments go to the kernel as argv, never through a shell.
  */
 export async function execWithRetries(opts: ExecOpts): Promise<ExecResult> {
-  const { file, args, retries = 0, retryInterval = 1000, signal, timeout, env } = opts;
+  const { file, args, retries = 0, retryInterval = 1000, signal, timeout, env, expected } = opts;
   const tool = toolNameOf(file, args);
   // Once, here, for every trace: presigned links and credentials on an argv never reach a log line.
   const argv = redactArgv([file, ...args]);
@@ -96,7 +102,15 @@ export async function execWithRetries(opts: ExecOpts): Promise<ExecResult> {
         stderr: stderr.replaceAll('\r\n', '\n'),
       };
     } catch (err) {
-      span.end(spawnOutcomeOf(err));
+      const outcome = spawnOutcomeOf(err);
+      if (expected?.(outcome) === true) {
+        span.end({ ...outcome, ok: true });
+        return {
+          stdout: outcome.stdout.replaceAll('\r\n', '\n'),
+          stderr: outcome.stderr.replaceAll('\r\n', '\n'),
+        };
+      }
+      span.end(outcome);
       lastError = err instanceof Error ? err : new Error(String(err));
       // @issue DTX-6135: an abort is the caller's decision, not a transient failure — no retry after cancellation.
       // A deadline kill is the same kind of verdict: the tool wedged past its

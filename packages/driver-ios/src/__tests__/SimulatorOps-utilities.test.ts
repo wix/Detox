@@ -32,6 +32,15 @@ function optsOf(callIndex = 0): ExecOpts {
   return execMock.mock.calls[callIndex][0] as ExecOpts;
 }
 
+/** The real exec's contract for a failed child: resolve with its streams when the caller expects that failure, else reject. */
+function failOnce(err: Error & { stderr: string }, exitCode = 3): void {
+  execMock.mockImplementationOnce((opts: ExecOpts) =>
+    opts.expected?.({ ok: false, exitCode, stdout: '', stderr: err.stderr }) === true
+      ? Promise.resolve({ stdout: '', stderr: err.stderr })
+      : Promise.reject(err),
+  );
+}
+
 beforeEach(() => {
   execMock.mockReset();
   execMock.mockResolvedValue({ stdout: '', stderr: '' });
@@ -412,14 +421,14 @@ describe('terminate tolerates a device that is down — only when asked to', () 
   });
 
   it('rethrows for an ordinary caller', async () => {
-    execMock.mockRejectedValueOnce(downDevice);
+    failOnce(downDevice);
     await expect(
       new SimulatorOps({ exec: execMock }).terminate({ udid: UDID, bundleId: 'com.example.app' }),
     ).rejects.toThrow('simctl failed');
   });
 
   it('swallows it for a compensation', async () => {
-    execMock.mockRejectedValueOnce(downDevice);
+    failOnce(downDevice);
     await expect(
       new SimulatorOps({ exec: execMock }).terminate({
         udid: UDID,
@@ -430,9 +439,7 @@ describe('terminate tolerates a device that is down — only when asked to', () 
   });
 
   it('still rethrows a real failure even for a compensation', async () => {
-    execMock.mockRejectedValueOnce(
-      Object.assign(new Error('simctl failed'), { stderr: 'Operation not permitted' }),
-    );
+    failOnce(Object.assign(new Error('simctl failed'), { stderr: 'Operation not permitted' }), 1);
     await expect(
       new SimulatorOps({ exec: execMock }).terminate({
         udid: UDID,
@@ -440,5 +447,28 @@ describe('terminate tolerates a device that is down — only when asked to', () 
         tolerateDownDevice: true,
       }),
     ).rejects.toThrow('simctl failed');
+  });
+});
+
+/** A failure that is the state the verb wants resolves through exec's `expected`, so the child's record ends ok. */
+describe('the tolerated simctl failures are expected by exec, not caught after it', () => {
+  it('terminate of an app that is not running resolves for every caller', async () => {
+    failOnce(
+      Object.assign(new Error('simctl failed'), {
+        stderr: 'An error was encountered processing the command (domain=com.apple.CoreSimulator.SimError, code=3): found nothing to terminate',
+      }),
+    );
+    await expect(new SimulatorOps({ exec: execMock }).terminate({ udid: UDID, bundleId: 'com.example.app' })).resolves.toBeUndefined();
+    expect(optsOf().expected?.({ ok: false, exitCode: 3, stdout: '', stderr: 'The app is not currently running.' })).toBe(true);
+  });
+
+  it('shutdown that lost the race to another shutdown answers false', async () => {
+    execMock.mockResolvedValueOnce({ stdout: JSON.stringify([{ udid: UDID, state: 'Booted' }]), stderr: '' });
+    failOnce(Object.assign(new Error('simctl failed'), { stderr: 'Unable to shutdown device in current state: Shutdown' }), 149);
+    await expect(new SimulatorOps({ exec: execMock }).shutdown({ udid: UDID })).resolves.toBe(false);
+    expect(argvOf(1)).toEqual(['/usr/bin/xcrun', 'simctl', 'shutdown', UDID]);
+
+    execMock.mockResolvedValueOnce({ stdout: JSON.stringify([{ udid: UDID, state: 'Booted' }]), stderr: '' });
+    await expect(new SimulatorOps({ exec: execMock }).shutdown({ udid: UDID })).resolves.toBe(true);
   });
 });
