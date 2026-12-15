@@ -15,13 +15,19 @@ It enables control over the current device.
 
 Holds the environment-unique ID of the device - namely, the Mac-global simulator UDID, as used by `simctl` (e.g. `AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE`).
 
-The value will be `undefined` until the device is properly _prepared_ (i.e. in `detox.init()`).
+Read it after Detox setup (`detox.init()`). Before that, it throws `DETOX_NOT_INITIALIZED`.
 
 ### `device.name`
 
 Holds a descriptive name of the device.
 
-The value will be `undefined` until the device is properly _prepared_ (i.e. in `detox.init()`).
+Read it after Detox setup (`detox.init()`). Before that, it throws `DETOX_NOT_INITIALIZED`.
+
+### `device.os`
+
+Holds the OS name of the device, e.g. `iOS 17.5`.
+
+Read it after Detox setup (`detox.init()`). Before that, it throws `DETOX_NOT_INITIALIZED`.
 
 ### `device.appLaunchArgs`
 
@@ -106,8 +112,8 @@ Please make sure you have the most recent version of both tools installed, since
 | Permission    | Values                         | Notes                                                        |
 | ------------- | ------------------------------ | ------------------------------------------------------------ |
 | location      | always / inuse / never / unset | inuse - provides location access only when the app is in use |
-| contacts      | YES / NO / unset / limited     | limited - grants limited access to contacts                  |
-| photos        | YES / NO / unset / limited     | limited - grants limited access to photos                    |
+| contacts      | YES / NO / unset / limited     | limited - grants limited access to contacts. YES / NO / unset require AppleSimUtils |
+| photos        | YES / NO / unset / limited     | limited - grants limited access to photos. YES / NO / unset require AppleSimUtils   |
 | calendar      | YES / NO / unset               |                                                              |
 | camera        | YES / NO / unset               |                                                              |
 | medialibrary  | YES / NO / unset               |                                                              |
@@ -132,6 +138,12 @@ Launches the app with the specified URL to test your app’s deep link handling 
 await device.launchApp({url});
 await device.launchApp({url, newInstance: true}); // Launch a new instance of the app
 await device.launchApp({url, newInstance: false}); // Reuse existing instance
+```
+
+To launch the app as if another app opened the URL, add `sourceApp` with that app's bundle identifier:
+
+```js
+await device.launchApp({url, sourceApp: 'com.apple.mobilesafari'});
 ```
 
 Read more [here](../guide/mocking-open-with-url.md). Go back to subsection 1 to read about the full effect of the `newInstance` argument.
@@ -260,6 +272,14 @@ await device.launchApp({
   newInstance: true,
   launchArgs: { detoxURLBlacklistRegex: '\\("^http://192\.168\.1\.253:\\d{4}/.*","https://e\.crashlytics\.com/spi/v2/events"\\)' },
 });
+```
+
+### `device.relaunchApp(params)`
+
+Same as [`device.launchApp(params)`](#devicelaunchappparams), with `newInstance: true` by default.
+
+```js
+await device.relaunchApp();
 ```
 
 ### `device.terminateApp()`
