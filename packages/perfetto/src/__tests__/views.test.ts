@@ -13,7 +13,7 @@ import { describe, it, expect } from 'vitest';
 import { parseTraceLines, type TraceLogLine } from '../trace';
 import { ancestryOf, buildTree, subtreeLines } from '../tree';
 import { toOutline } from '../outline';
-import { errorLinesOf, innermostFailures, ticksAround, toFailures } from '../failures';
+import { dataLinesOf, errorLinesOf, innermostFailures, ticksAround, toFailures } from '../failures';
 import { matchesUnder, selectUnder } from '../subtree';
 import { formatDuration, layoutColumns, plainNameOf } from '../format';
 
@@ -269,6 +269,25 @@ describe('toFailures', () => {
     expect(errorLinesOf(bare)).toEqual(['it broke']);
     expect(errorLinesOf(buildTree(file(begin('rpc:1', 0))).nodes.get('rpc:1')!)).toEqual([]);
     expect(errorLinesOf(buildTree(file(begin('step:1', 0), end('step:1', 1, { ok: false, status: 'failed', error: { message: 'no name' } }))).nodes.get('step:1')!)).toEqual(['error: no name']);
+  });
+
+  it('prints the app\'s view hierarchy as its own lines, not as an escaped JSON string', () => {
+    const viewHierarchy = '<?xml version="1.0"?>\n<ViewHierarchy>\n  <UIWindow class="UIWindow"/>\n</ViewHierarchy>';
+    const run = file(
+      begin('rpc:1', 0, { name: 'invoke', fields: { method: 'invoke' } }),
+      end('rpc:1', 1, { ok: false, error: { code: 2014, message: 'The app rejected an expectation', data: { details: 'No elements found', viewHierarchy } } }),
+    );
+    expect(lines(toFailures(run)).slice(1)).toEqual([
+      '  error 2014: The app rejected an expectation',
+      '  data: {"details":"No elements found"}',
+      '  viewHierarchy:',
+      '    <?xml version="1.0"?>',
+      '    <ViewHierarchy>',
+      '      <UIWindow class="UIWindow"/>',
+      '    </ViewHierarchy>',
+    ]);
+    expect(dataLinesOf({ viewHierarchy: 'a\nb' })).toEqual(['viewHierarchy:', '  a', '  b']);
+    expect(dataLinesOf(['U'])).toEqual(['data: ["U"]']);
   });
 
   it('the 012a fixture: eleven code-2014 blocks, each under its hop, in seq order', () => {

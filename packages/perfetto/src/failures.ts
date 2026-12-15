@@ -42,6 +42,23 @@ export function innermostFailures(lines: readonly TraceLogLine[]): TreeNode[] {
   return found.sort((a, b) => seqOf(a) - seqOf(b));
 }
 
+/**
+ * The wire error's structured details (the query, a pool refusal's holders):
+ * the part a message alone conceals, as `data: <json>` on one line. A
+ * multi-line string value (the app's view hierarchy) leaves the JSON and
+ * follows as its own block, one row per line, under `<key>:`.
+ */
+export function dataLinesOf(data: unknown): string[] {
+  if (!isDict(data)) return [`data: ${JSON.stringify(data)}`];
+  const inline: Dict = {};
+  const blocks: string[] = [];
+  for (const [key, value] of Object.entries(data)) {
+    if (typeof value === 'string' && value.includes('\n')) blocks.push(`${key}:`, ...value.split('\n').map((row) => `${INDENT}${row}`));
+    else inline[key] = value;
+  }
+  return [...(Object.keys(inline).length > 0 ? [`data: ${JSON.stringify(inline)}`] : []), ...blocks];
+}
+
 /** The error a failed end carries, as lines: `Name: message` for a step, `error <code>: message` for an rpc, `reason: …` for a synthesized end. */
 export function errorLinesOf(node: TreeNode): string[] {
   const fields = node.end?.fields;
@@ -55,9 +72,7 @@ export function errorLinesOf(node: TreeNode): string[] {
     const head = code !== undefined ? `error ${String(code)}` : name ?? 'error';
     const [first, ...rest] = message.split('\n');
     out.push(`${head}: ${first}`, ...rest);
-    // The wire error's structured details (the query, a pool refusal's
-    // holders): the part a message alone conceals, on one line.
-    if (error.data !== undefined) out.push(`data: ${JSON.stringify(error.data)}`);
+    if (error.data !== undefined) out.push(...dataLinesOf(error.data));
   }
   if (typeof fields.exitCode === 'number' && fields.exitCode !== 0) out.push(`exit code ${String(fields.exitCode)}`);
   if (typeof fields.signal === 'string') out.push(`signal: ${fields.signal}`);
