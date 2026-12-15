@@ -28,7 +28,7 @@ This section is responsible for building the test runner command that is going t
 
 ```bash
 npx detox test
-# $0 --key1 value1 … ---keyN valueN ...positionalArguments
+# $0 --key1 value1 … --keyN valueN ...positionalArguments
 ```
 
 For example, this configuration of a test runner:
@@ -130,7 +130,7 @@ module.exports = {
 
 Without it, a run with retries fails at Jest's global setup.
 
-See also [`-R, --retries`](../cli/test.md#options) in Detox CLI.
+See also [`--retries`](../cli/test.md#options) in Detox CLI.
 
 ## Jest config
 

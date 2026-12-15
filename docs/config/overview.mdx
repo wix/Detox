@@ -148,14 +148,19 @@ module.exports = {
 ## Path conventions
 
 Detox supports standalone configuration files and the respective named section inside `package.json`.
-It starts scanning from the current working directory, and runs over the following options, in this order:
+It looks for these files in the current working directory, in this order:
 
+1. `.detoxrc.cjs`
 1. `.detoxrc.js`
 1. `.detoxrc.json`
 1. `.detoxrc` (JSON)
+1. `detox.config.cjs`
 1. `detox.config.js`
 1. `detox.config.json`
-1. `package.json`
+1. `package.json` with a `detox` section
+
+When none is found, Detox repeats the search in each parent directory.
+To name the file directly, pass `-C <path>` or set `DETOX_CONFIG_PATH`.
 
 If you decide to have `detox` section in your `package.json`, it should be defined as a top-level
 property:

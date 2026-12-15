@@ -13,7 +13,7 @@ Runs the test runner from [`testRunner.args`](../config/testRunner.mdx#testrunne
 | Option                                | Env                 | Description                                                                                       |
 | ------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------- |
 | -c, --configuration `<configuration>` | DETOX_CONFIGURATION | The configuration to use. When the config has only one configuration, Detox uses it.              |
-| -C, --config-path `<configPath>`      | DETOX_CONFIG_PATH   | The path to the Detox config file. Without it, Detox searches for `.detoxrc[.js]` or the `"detox"` section in `package.json`. |
+| -C, --config-path `<configPath>`      | DETOX_CONFIG_PATH   | The path to the Detox config file. Without it, Detox searches as described in [Path conventions](../config/overview.mdx#path-conventions). |
 | --retries `<n>`                       | DETOX_RETRIES       | Runs each failed test file up to `<n>` more times. Needs the [Detox Jest runner](../config/testRunner.mdx#testrunnerretries-number). |
 
 `detox test` passes every other argument to the test runner as is, in the same order:

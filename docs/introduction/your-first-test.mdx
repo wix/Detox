@@ -166,10 +166,10 @@ await expect(element(by.id('TextAfterButtonPressed'))).toHaveText('Button presse
   </TabItem>
 </Tabs>
 
-If you haven't changed the generated `e2e/starter.test.js`, you are likely to see errors like this:
+When a test fails, Detox prints an error like this:
 
 ```
- FAIL  e2e/starter.test.js (25.916 s)
+ FAIL  e2e/yourTestName.test.js (25.916 s)
   Example
     ✕ should have welcome screen (662 ms)
     ✕ should show hello screen after tap (236 ms)
@@ -189,7 +189,7 @@ If you haven't changed the generated `e2e/starter.test.js`, you are likely to se
       13 |
       14 |   it('should show hello screen after tap', async () => {
 
-      at Object.toBeVisible (e2e/starter.test.js:11:45)
+      at Object.toBeVisible (e2e/yourTestName.test.js:11:45)
 
   …
 ```

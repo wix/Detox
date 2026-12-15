@@ -289,7 +289,6 @@ Terminates the current app, defined in the current [`configuration`](../config/o
 
 Send application to background by bringing `com.apple.springboard` to the foreground.
 Combining `sendToHome()` with `launchApp({newInstance: false})` will simulate app coming back from background.
-Check out Detox’s [own test suite](https://github.com/wix/Detox/tree/a9a09246c05733f6b91cfcc0dba05a4714abca92/detox/test/e2e/06.device.test.js)
 
 ```js
 await device.sendToHome();
@@ -297,7 +296,7 @@ await device.launchApp({newInstance: false});
 // app returned from background, do stuff
 ```
 
-Check out Detox’s [own test suite](https://github.com/wix/Detox/tree/a9a09246c05733f6b91cfcc0dba05a4714abca92/detox/test/e2e/06.device.test.js)
+Check out Detox’s [own test suite](https://github.com/JenSoftNet/Detox/blob/master/detox/test/e2e/06.device.test.js)
 
 ### `device.reloadReactNative()`
 
@@ -330,20 +329,20 @@ await device.uninstallApp('other.bundle.id');
 Mock opening the app from URL.
 
 Read more in [Mocking Open with URL](../guide/mocking-open-with-url.md) section.
-Check out Detox’s [own test suite](https://github.com/wix/Detox/tree/a9a09246c05733f6b91cfcc0dba05a4714abca92/detox/test/e2e/15.urls.test.js)
+Check out Detox’s [own test suite](https://github.com/JenSoftNet/Detox/blob/master/detox/test/e2e/15.urls.test.js)
 
 ### `device.sendUserNotification(params)`
 
 Mock handling of a user notification previously received in the system, while the app is already running.
 
 Read more in [Mocking User Notifications](../guide/mocking-user-notifications.md) section.
-Check out Detox’s [own test suite](https://github.com/wix/Detox/tree/a9a09246c05733f6b91cfcc0dba05a4714abca92/detox/test/e2e/11.user-notifications.test.js)
+Check out Detox’s [own test suite](https://github.com/JenSoftNet/Detox/blob/master/detox/test/e2e/11.user-notifications.test.js)
 
 ### `device.sendUserActivity(params)`
 
 Mock handling of received user activity when app is in foreground.
 Read more in [Mocking User Activity](../guide/mocking-user-activity.md) section.
-Check out Detox’s [own test suite](https://github.com/wix/Detox/tree/a9a09246c05733f6b91cfcc0dba05a4714abca92/detox/test/e2e/18.user-activities.test.js)
+Check out Detox’s [own test suite](https://github.com/JenSoftNet/Detox/blob/master/detox/test/e2e/18.user-activities.test.js)
 
 ### `device.setLocation(lat, lon)`
 
