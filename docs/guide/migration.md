@@ -498,7 +498,6 @@ module.exports = async () => {
 ### Miscellaneous
 
 Detox 20 drops `ios.none` driver due to the low demand and legacy code issues.
-If you have been using it, please follow the new [Debugging > Native application code](../introduction/debugging.mdx#debugging-native-application-code) tutorial which explains how to use `launchApp: 'manual'` as a replacement for `ios.none`.
 
 If you have been using `{ permanent: true }` option for `device.appLaunch.args.modify` API, please note that it has been removed in PR [#3360](https://github.com/wix/Detox/pull/3360), in favor of `appLaunchArgs.shared`:
 

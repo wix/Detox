@@ -1,15 +1,11 @@
-import CodeBlock from '@theme/CodeBlock';
 import Tabs from '@theme/Tabs';
 import TabItem from '@theme/TabItem';
 import DebuggerAttachWebstorm from './partials/_debugging-attach-webstorm.mdx';
 import DebuggerAttachChrome from './partials/_debugging-attach-chrome.mdx';
-import CompilingIOS from './partials/_debugging-native-code-compliing-ios.mdx';
-import ConfigIOS from './partials/_debugging-native-code-config-ios.mdx';
-import RunIos from './partials/_debugging-native-code-run-ios.mdx';
 
 # How to Debug
 
-In the Detox world, you can debug either Detox itself (i.e. run it step by step), and the tested app. This guide covers both options.
+In the Detox world, you can debug either Detox itself (i.e. run it step by step), or the JavaScript code of the tested app.
 
 ## Running Detox Tests Step-by-Step
 
@@ -54,8 +50,6 @@ To learn more about debugging with `--inspect-brk`, refer to [Debugging — Gett
   </TabItem>
 </Tabs>
 
-
-
 ## Debugging JavaScript application code
 
 Use debug configurations of your app that rely on React Native Packager running on port 8081 (or another):
@@ -63,64 +57,3 @@ Use debug configurations of your app that rely on React Native Packager running 
 * `ios.sim.debug`
 
 For the rest of details, please refer to [React Native – Debugging](https://reactnative.dev/docs/debugging).
-
-## Debugging Native application code
-
-### Setting Detox up as a compiling dependency
-
-:::info Note
-
-This step is optional. It is intended for investigating weird crashes or when contributing to Detox itself.
-
-:::
-
-<CompilingIOS />
-
-### Add a "manual" configuration to your Detox config
-
-<ConfigIOS />
-
-While the `behavior` section is a **mandatory** thing to include, there are a few more optional
-parameters to disable various side effects and make life easier when debugging:
-
-```diff
- {
-   …
-   "configurations": {
-     "<your configuration>": {
-       …
-       "behavior": {
-         "launchApp": "manual"
-       },
-+      "testRunner": {
-+        "args": {
-+          "testTimeout": 999999
-+        }
-+      }
-+      "artifacts": false
-     },
-   }
- }
-```
-
-- If you are using Jest as a test runner, you might want to prolong the test timeout via forwarding
-`--testTimeout 999999` to it.
-
-- Setting `artifacts: false` override also matters only if you have a global `artifacts` config.
-The motivation is to disable irrelevant taxing activities on the device such as capturing logs
-screenshots, videos and so on. If your investigation addresses a specific artifact plugin glitch
-on the native side, then just disable all the non-relevant plugins. See
-[Configuration > Artifacts](../config/artifacts.mdx) document for the reference.
-
-### Run a specific test
-
-Usually, you would want to focus on a specific test suite to save time, e.g.:
-
-<CodeBlock language="sh">
-  npx detox test -c ios.manual e2e/someSuite.test.js
-</CodeBlock>
-
-Afterwards, you should see your test suite starting as usual until it reaches the app launch, where
-Detox stops instead and prompts you to launch the app from the IDE:
-
-<RunIos />
