@@ -77,6 +77,7 @@ const sidebars = {
         'config/apps',
         'config/behavior',
         'config/client',
+        'config/server',
         'config/testRunner',
       ]
     },

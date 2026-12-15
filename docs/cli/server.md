@@ -14,6 +14,7 @@ npx detox server [options]
 | --max-pool \<n\>             | DETOX_SERVER_MAX_POOL       | Maximum number of simulators. Default: `4`.                            |
 | --log-level \<level\>        | DETOX_SERVER_LOG_LEVEL      | `error`, `warn`, `info` or `debug`. Default: `info`.                   |
 | --help                       |                             | Show all options.                                                      |
+| --restart                    |                             | Restart the local server that `detox test` starts, with the default pool. |
 
 When the server is ready, it prints the URL that clients use:
 
@@ -22,6 +23,8 @@ Server listening on ws://192.168.1.20:8080 (maxPool=4, auth on)
 ```
 
 Put that URL in [`client.server`](../config/client.mdx#clientserver-string) and the token in `client.token`.
+
+The [`server` section](../config/server.mdx) of the Detox config sets the same options.
 
 ## detox relay
 

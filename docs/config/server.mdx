@@ -1,0 +1,57 @@
+# Server
+
+The `server` section configures the Detox server that `detox server` starts on this Mac, and the relay that `detox relay` starts.
+`detox server` and `detox relay` read it from the Detox config in the current directory or a parent directory.
+
+```js title=".detoxrc.js"
+/** @type {Detox.DetoxConfig} */
+module.exports = {
+  server: {
+    host: '0.0.0.0',
+    port: 8080,
+    maxPool: 4,
+  },
+  // …
+};
+```
+
+A command-line flag or an environment variable wins over the config file.
+
+A configuration can have its own `server` section. It replaces the top-level one as a whole, the keys are not merged:
+
+```js title=".detoxrc.js"
+module.exports = {
+  server: { host: '0.0.0.0', maxPool: 4 },
+  configurations: {
+    'ios.sim.debug': {
+      device: 'simulator',
+      app: 'ios.debug',
+      // highlight-next-line
+      server: { maxPool: 2 }, // host is 127.0.0.1 here
+    },
+  },
+};
+```
+
+Select the configuration with `-c`: `npx detox server -c ios.sim.debug`.
+
+## Properties
+
+| Property            | Flag                    | Description                                                                                         |
+| ------------------- | ----------------------- | --------------------------------------------------------------------------------------------------- |
+| `host`              | `--host`                | Interface to bind. Default: `127.0.0.1`. Use `0.0.0.0` to accept connections from the LAN.          |
+| `port`              | `--port`                | Port to listen on. Server default: `8080`. Relay default: `0`, a free port.                        |
+| `maxPool`           | `--max-pool`            | Server only. Maximum number of simulators. Default: `4`.                                            |
+| `firstBootTimeout`  | `--first-boot-timeout`  | Server only. How long the first boot of a simulator may take, e.g. `10m`. Default: `10m`.           |
+| `keepaliveWindow`   | `--keepalive-window`    | Seconds a client may stay unresponsive before its session ends. Default: `120`.                     |
+| `blobBudget`        | `--blob-budget`         | Size of the cache of uploaded apps. Default: 8 GiB.                                                 |
+| `logLevel`          | `--log-level`           | `error`, `warn`, `info` or `debug`. Default: `info`.                                                |
+| `logRetention`      | `--log-retention`       | How long the log of an ended run stays, e.g. `2h`. Default: `10m`.                                  |
+| `logBudget`         | `--log-budget`          | Size limit of the ended logs. Default: 8 GiB.                                                       |
+| `childOutputBudget` | `--child-output-budget` | Server only. How much output of a spawned tool the run log keeps. Default: 64 KiB.                 |
+| `appOutputBudget`   | `--app-output-budget`   | Server only. How much stdout and stderr of a launched app the run log keeps. Default: 1 MiB.       |
+| `auth`              | `--token`               | `{ type: 'static-token', token: '…' }`. Clients must send this token. Prefer the `DETOX_SERVER_TOKEN` or `DETOX_RELAY_TOKEN` environment variable. |
+| `nodes`             | `--nodes`               | Relay only. The servers behind the relay: `[{ name, url, token? }]`.                                |
+| `autostart`         |                         | `false` makes `detox test` use a server at `ws://127.0.0.1:8080` instead of starting a local one.   |
+
+See [`detox server`](../cli/server.md) for the commands.
