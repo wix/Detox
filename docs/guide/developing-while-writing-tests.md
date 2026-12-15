@@ -37,24 +37,14 @@ Type the following inside your project root:
 npx detox test -c ios.sim.debug
 ```
 
-This will use Detox to find the app executable we’ve built in step 1, install it on the device and run Detox tests against it.
+Detox installs the app you built in step 1 on a simulator and runs the tests against it.
 
 ### Step 4: Make Changes to Your App’s Codebase as Usual
 
 You can keep working on the JavaScript codebase of your app as usual.
-As long as you keep the simulator from step 3 running, you’ll be able to press CMD+R inside and reload your app with the new changes.
+Press CMD+R in the simulator to reload the app with your changes.
 
-### Step 5: Re-run Detox Tests Without Re-installing the App
+### Step 5: Re-run Detox Tests
 
-You can make changes to your Detox tests as well. When you want to re-run your tests on the device,
-we recommend adding `--reuse` flag to save your time when running the tests.
-
-```bash
-npx detox test -c ios.sim.debug --reuse
-```
-
-By default, Detox re-installs the app before picking every next test suite which is redundant in this situation
-since your app code changes are delivered via network with React Native packager, and the app binary itself does
-not change.
-
-You should not use this option if you made native code changes or if your app relies on local ("disk") storage.
+Run `npx detox test -c ios.sim.debug` again. Detox uploads the app only when the binary changed: JavaScript changes reach the app through the packager, so the next run starts without an upload.
+After a native code change, run `npx detox build -c ios.sim.debug` again first.

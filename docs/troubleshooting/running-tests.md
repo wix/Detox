@@ -10,7 +10,7 @@ In order to run tests on a simulator, you need to have simulator images installe
 
 If you’re missing a simulator, you need to [manually install it](https://developer.apple.com/documentation/safari-developer-tools/adding-additional-simulators). Note that `xcode` is required.
 
-Once the desired simulator is installed and returned by `xcrun simctl list`, double check its name in the list and make sure this name is found in the `detox` configuration entry in `package.json`. The reference for the configuration options is available [here](../config/devices.mdx).
+Once the simulator is installed, make sure the device `type` in your Detox config is a model from that list. See [Devices](../config/devices.mdx).
 
 ## Detox starts but my test doesn't actually run
 
@@ -119,7 +119,7 @@ Test Failed: View "<RCTScrollView: 0x7f8d32296d70>" is not visible: view does no
 
 If you are developing a React Native app, then the following applies. If, for instance, you see that tapping fails due to a view with `pointerEvents="none"` obscuring your target — well, the only solutions are: either to make the obscurer a descendant of your target (instead of being a sibling), or to tap on the parent container.
 
-When opening an issue, attach the `ui.viewhierarchy` artifact, the generated `DETOX_VISIBILITY_*` pictures and a description.
+When opening an issue, attach the output of `npx detox logs <runId> --failures` and a description.
 
 ## Explore More Options
 
