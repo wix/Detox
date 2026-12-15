@@ -33,7 +33,6 @@ const sidebars = {
         'guide/test-id',
         'guide/parallel-test-execution',
         'guide/remote-server',
-        'guide/detox-repl',
         'guide/typescript',
         'guide/testing-webviews',
         'guide/taking-screenshots',
@@ -90,14 +89,11 @@ const sidebars = {
       label: 'Command Line Interface',
       items: [
         'cli/overview',
-        'cli/init',
         'cli/build',
-        'cli/start',
         'cli/test',
         'cli/build-framework-cache',
         'cli/clean-framework-cache',
         'cli/rebuild-framework-cache',
-        'cli/reset-lock-file',
         'cli/server',
       ]
     },

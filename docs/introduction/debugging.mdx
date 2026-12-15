@@ -11,22 +11,27 @@ In the Detox world, you can debug either Detox itself (i.e. run it step by step)
 
 Detox tests can be run step-by-step either using an IDE or by using Chrome debugger.
 
-:::tip New in Detox
+To debug your tests, run Jest under the Node.js inspector. `detox test` starts the command from [`testRunner.args.$0`](../config/testRunner.mdx#testrunnerargs0-string), so you can switch it with an environment variable:
 
-Detox now supports an interactive **REPL** (Read-Eval-Print Loop) mode for debugging. You can explore app state, issue commands, or pause test execution — all in real time.
-
-Enable it via `--repl` CLI argument and add `await detox.REPL()` in test code.
-
-→ [**See full guide**](../guide/detox-repl.md)
-:::
-
-Start by running Detox using the Detox CLI alongside the inspection argument (`--inspect-brk`) and the file in which the test resides. For example:
-
-```bash
-npx detox test --inspect-brk -c ios.sim.debug e2e/starter.test.js
+```js title=".detoxrc.js"
+module.exports = {
+  testRunner: {
+    args: {
+      $0: process.env.DEBUG_E2E ? 'node --inspect-brk ./node_modules/jest/bin/jest.js' : 'jest',
+      config: 'e2e/jest.config.js',
+    },
+  },
+  // …
+};
 ```
 
-You will see Detox starts and these logs:
+Then run one test file in a single process with `--runInBand`:
+
+```bash
+DEBUG_E2E=1 npx detox test -c ios.sim.debug --runInBand e2e/starter.test.js
+```
+
+You will see these logs:
 
 ```plain text
 Debugger listening on ws://127.0.0.1:9229/3dedd03b-8896-4ab8-a0a8-1b647abb9c98

@@ -1,7 +1,7 @@
 # Logger
 
 Detox Logger API allows you to save your custom messages and events alongside the built-in ones.
-In addition to being formatted and printed to the console, they can be preserved as log artifacts if you enable them via [`--record-logs`] CLI option or [`artifacts.plugins.log.enabled`] in the config:
+In addition to being formatted and printed to the console, they can be preserved as log artifacts if you enable them via [`artifacts.plugins.log.enabled`] in the config:
 
 - `<artifacts-location>/detox.log` – plain text log;
 - `<artifacts-location>/detox.trace.json` – [Trace Event format] file, viewable via [Perfetto] or `chrome://tracing`.
@@ -183,7 +183,7 @@ Also, there are a few reserved properties which cannot be logged:
 
 ## Artifacts
 
-The logger subsystem produces two artifacts when [`--record-logs`] CLI option is enabled or [`artifacts.plugins.log.enabled`] config is set to true.
+The logger subsystem produces two artifacts when [`artifacts.plugins.log.enabled`] config is set to true.
 
 ### `detox.log`
 
@@ -200,7 +200,6 @@ The tracing view provides a visual, hierarchical representation of the various p
 [`log.*.begin`]: #logbeginevent-msg
 [`log.*.end`]: #logendevent-msg
 [`logger.options.stringifiers`]: ../config/logger.mdx#loggeroptions-bunyandebugstreamoptions
-[`--record-logs`]: ../cli/test.md
 [`artifacts.plugins.log.enabled`]: ../config/artifacts.mdx#example
 [Trace Event format]: https://docs.google.com/document/d/1CvAClvFfyA5R-PhYUmn5OOQtYMH4h6I0nSsKchNAySU/preview
 [Perfetto]: https://ui.perfetto.dev

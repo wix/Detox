@@ -31,26 +31,69 @@ The setup for Expo projects is different and is not covered in this article.
   </TabItem>
 </Tabs>
 
-Now, when all the dependencies are installed, initialize Detox in your project:
+Now, when all the dependencies are installed, create the Detox config in your project's root:
 
-```bash
-npx detox init
+```js title=".detoxrc.js"
+/** @type {Detox.DetoxConfig} */
+module.exports = {
+  testRunner: {
+    args: {
+      $0: 'jest',
+      config: 'e2e/jest.config.js',
+    },
+  },
+  apps: {
+    'ios.debug': {
+      type: 'ios.app',
+      binaryPath: 'ios/build/Build/Products/Debug-iphonesimulator/YOUR_APP.app',
+      build: 'xcodebuild -workspace ios/YOUR_APP.xcworkspace -scheme YOUR_APP -configuration Debug -sdk iphonesimulator -derivedDataPath ios/build',
+    },
+    'ios.release': {
+      type: 'ios.app',
+      binaryPath: 'ios/build/Build/Products/Release-iphonesimulator/YOUR_APP.app',
+      build: 'xcodebuild -workspace ios/YOUR_APP.xcworkspace -scheme YOUR_APP -configuration Release -sdk iphonesimulator -derivedDataPath ios/build',
+    },
+  },
+  devices: {
+    simulator: {
+      type: 'ios.simulator',
+      device: {
+        type: 'iPhone 12',
+      },
+    },
+  },
+  configurations: {
+    'ios.sim.debug': {
+      device: 'simulator',
+      app: 'ios.debug',
+    },
+    'ios.sim.release': {
+      device: 'simulator',
+      app: 'ios.release',
+    },
+  },
+};
 ```
 
-Normally you should see an output like:
+Then create the Jest config:
 
-```plain text
-Created a file at path: .detoxrc.js
-Created a file at path: e2e/jest.config.js
-Created a file at path: e2e/starter.test.js
+```js title="e2e/jest.config.js"
+/** @type {import('@jest/types').Config.InitialOptions} */
+module.exports = {
+  rootDir: '..',
+  testMatch: ['<rootDir>/e2e/**/*.test.js'],
+  testTimeout: 120000,
+  maxWorkers: 1,
+  runner: 'detox/runners/jest/runner',
+  globalSetup: 'detox/runners/jest/globalSetup',
+  globalTeardown: 'detox/runners/jest/globalTeardown',
+  reporters: ['detox/runners/jest/reporter'],
+  testEnvironment: 'detox/runners/jest/testEnvironment',
+  verbose: true,
+};
 ```
 
-
-After Detox generated these files in your project's root, you still have some work to do with them:
-
-* `.detoxrc.js` – Detox config file;
-* `e2e/jest.config.js` – Jest configuration;
-* `e2e/starter.test.js` – dummy first test.
+See [Test runner](../config/testRunner.mdx#jest-config) for what each line does.
 
 ## Step 2: App configs
 

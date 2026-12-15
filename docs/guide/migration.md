@@ -84,7 +84,7 @@ To read the configuration name, use `process.env.DETOX_CONFIGURATION`.
 
 If you were using Mocha, now you have two options:
 
-- switch to [Jest] using [`detox init`] boilerplate as a reference and [`testRunner` config];
+- switch to [Jest] using the [`testRunner` config];
 - wait until a third-party integration with Mocha appears.
 
 ### Jest 27.2.5 and higher
@@ -747,6 +747,5 @@ This does not require that your app require iOS 12.2, only that you build and ru
 
 [Jest]: https://jestjs.io
 
-[`detox init`]: ../cli/init.md
 
 [`testRunner` config]: ../config/testRunner.mdx
