@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { publishPackages, waitUntilVisible } = require('./publication.cjs');
+const { lineTag, publishPackages, waitUntilVisible } = require('./publication.cjs');
 
 const pkg = { name: 'example', version: '2.0.0', npmTag: 'latest', integrity: 'sha512-exact' };
 const published = (p) => ({ name: p.name, version: p.version, dist: { integrity: p.integrity } });
@@ -118,4 +118,34 @@ test('waitUntilVisible stops after the configured attempts', async () => {
   );
   assert.equal(state, 'publish');
   assert.equal(calls, 4);
+});
+
+test('a prerelease under latest moves the tag of its line, never backward', async () => {
+  const alpha = { ...pkg, version: '2.0.0-alpha.5' };
+  const tags = { latest: { version: '2.0.0-alpha.4' }, alpha: { version: '2.0.0-alpha.1' } };
+  let registry = null;
+  const moved = [];
+  const options = {
+    lookup: async (_name, selected) => (selected === alpha.version ? registry : tags[selected] ?? null),
+    publish: async (p) => {
+      registry = published(p);
+    },
+    tag: async (p, tag) => {
+      moved.push(`${tag}@${p.version}`);
+      tags[tag] = { version: p.version };
+    },
+    prereleaseTags: ['next', 'rc', 'alpha'],
+  };
+  await publishPackages([alpha], options);
+  assert.deepEqual(moved, ['alpha@2.0.0-alpha.5']);
+  await publishPackages([alpha], options);
+  assert.deepEqual(moved, ['alpha@2.0.0-alpha.5']);
+});
+
+test('only a prerelease of a known line under latest has a line tag', () => {
+  const lines = ['next', 'rc', 'alpha'];
+  assert.equal(lineTag({ version: '2.0.0-rc.1', npmTag: 'latest' }, lines), 'rc');
+  assert.equal(lineTag({ version: '2.0.0-rc.1', npmTag: 'rc' }, lines), null);
+  assert.equal(lineTag({ version: '2.0.0', npmTag: 'latest' }, lines), null);
+  assert.equal(lineTag({ version: '2.0.0-snapshot.gha.1', npmTag: 'latest' }, lines), null);
 });

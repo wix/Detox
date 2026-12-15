@@ -299,23 +299,32 @@ async function publish(github) {
     process.env.ACTIONS_ID_TOKEN_REQUEST_URL && process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN,
     'Publishing requires GitHub OIDC credentials (id-token: write)'
   );
+  // 11.21.0 is the first npm that runs `npm dist-tag` with trusted publishing.
   check(
-    compareVersions(exec('npm', ['--version']).trim(), '11.5.1') >= 0,
-    'Trusted publishing requires npm >=11.5.1'
+    compareVersions(exec('npm', ['--version']).trim(), '11.21.0') >= 0,
+    'Trusted publishing with dist-tag requires npm >=11.21.0'
   );
+  const npmrc = path.join(directory, 'oidc.npmrc');
+  fs.writeFileSync(npmrc, 'registry=https://registry.npmjs.org/\n');
+  const env = { ...process.env, NPM_CONFIG_USERCONFIG: npmrc };
+  delete env.NPM_TOKEN;
+  delete env.NODE_AUTH_TOKEN;
   await publishPackages(manifest.packages, {
     lookup: (name, selected) => registryVersion(name, selected, { allow404: true }),
     report: summary,
+    prereleaseTags: adapter.prereleaseTags,
+    tag: async (pkg, tag) => {
+      exec('npm', ['dist-tag', 'add', `${pkg.name}@${pkg.version}`, tag], {
+        cwd: directory,
+        env,
+        stdio: 'inherit',
+      });
+    },
     publish: async (pkg) => {
       check(
         context.sha === manifest.sourceSha,
         'An unpublished version must run at its original source SHA for npm provenance. Re-run failed jobs of the original publishing run.'
       );
-      const npmrc = path.join(directory, 'oidc.npmrc');
-      fs.writeFileSync(npmrc, 'registry=https://registry.npmjs.org/\n');
-      const env = { ...process.env, NPM_CONFIG_USERCONFIG: npmrc };
-      delete env.NPM_TOKEN;
-      delete env.NODE_AUTH_TOKEN;
       exec(
         'npm',
         [
