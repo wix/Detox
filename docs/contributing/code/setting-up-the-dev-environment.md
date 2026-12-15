@@ -12,13 +12,7 @@ Please complete our [Introductory environment setup](introduction/environment-se
 
 We recommend using [`nvm`](https://github.com/nvm-sh/nvm) or [`nvm-windows`](https://github.com/coreybutler/nvm-windows) to manage your Node.js versions. However, you can find our required Node.js version in the [`.nvmrc`](https://github.com/JenSoftNet/Detox/blob/master/.nvmrc) file and install it using your preferred method or from the [official download page](https://nodejs.org/en/download/).
 
-Currently, we require `lts/iron` (Node.js 20.x) for our development environment.
-
-:::tip
-
-The exhaustive list of LTS codenames (e.g. `lts/iron`) can be found at [CODENAMES.md](https://github.com/nodejs/Release/blob/main/CODENAMES.md) in the Node.js repository.
-
-:::
+The development environment needs Node.js 24.
 
 ## Setting Up The Monorepo
 

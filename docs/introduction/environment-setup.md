@@ -48,7 +48,7 @@ Your first step would be to complete the
 
 ## Detox Prerequisites
 
-To complete the environment setup, on macOS you still have to install `applesimutils`.
+Detox 21 needs Node.js 24. To complete the environment setup, install `applesimutils`.
 
 Detox commands run from your project directory with `npx detox ...`.
 

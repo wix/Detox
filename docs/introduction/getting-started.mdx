@@ -46,6 +46,17 @@ This makes it difficult to write reliable E2E tests, and often leads to flaky te
 To address this issue, Detox adopts a "gray box" testing approach, by having access to the internals of the app under test.
 This allows for more control and predictability in the testing process. For more information, you can read [how Detox works].
 
+## Requirements
+
+- macOS with Xcode and an iOS simulator runtime;
+- Node.js 24;
+- [`applesimutils`](https://github.com/wix/AppleSimulatorUtils);
+- an iOS app: Detox 21 runs iOS simulators only.
+
+Detox 21 is published as `@jensoft-net/detox`. Install it under the `detox` name: `npm install --save-dev detox@npm:@jensoft-net/detox`.
+
+Tests run through a Detox server. By default, `detox test` starts one on your Mac. To use the simulators of another Mac, see [Connecting to a Remote Detox Server](../guide/remote-server.md).
+
 ## Start with Detox
 
 ### Follow the Setup Guides

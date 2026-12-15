@@ -6,6 +6,12 @@ Your project needs two values: the server URL and, when the server has one, its 
 
 ## On the server Mac
 
+The server Mac needs:
+
+- macOS with Xcode and an iOS simulator runtime;
+- Node.js 24;
+- [`applesimutils`](https://github.com/wix/AppleSimulatorUtils): `brew tap wix/brew && brew install applesimutils`.
+
 Build the Detox framework once for this Mac's Xcode, then start the server:
 
 ```bash
