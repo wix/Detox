@@ -3,6 +3,12 @@
 Mac A (CI) runs a node and the relay; Mac B runs a node. Diffs are against a
 Detox 20 project.
 
+In the project, install Detox 21 under the `detox` name:
+
+```sh
+npm install --save-dev detox@npm:@jensoft-net/detox@21.0.0-alpha.5
+```
+
 ## 1. `.detoxrc.js`
 
 ```diff
@@ -38,7 +44,7 @@ Leave the rest alone — `artifacts`, `behavior`, `testRunner.jest.*`,
 ## 2. Both Macs: start a node
 
 ```sh
-npx -y detox@21.0.0-alpha.1 server --host 0.0.0.0 --max-pool 4
+npx -y @jensoft-net/detox@21.0.0-alpha.5 server --host 0.0.0.0 --max-pool 4
 ```
 
 Run it from `$HOME`, not inside a project. `--max-pool` = simulators at once;
@@ -54,7 +60,7 @@ cat > nodes.json <<'JSON'
 ]
 JSON
 
-npx -y detox@21.0.0-alpha.1 relay --host 0.0.0.0 --port 8099 --nodes nodes.json
+npx -y @jensoft-net/detox@21.0.0-alpha.5 relay --host 0.0.0.0 --port 8099 --nodes nodes.json
 ```
 
 No auth: anyone on the LAN can use it. `--token` in the full docs.
@@ -128,7 +134,7 @@ CI=1 npx detox logs <runId>    # one run, as text
 needed:
 
 ```sh
-DETOX_CLIENT_SERVER=ws://<Mac A IP>:8099 npx @jensoft-net/detox logs
+DETOX_CLIENT_SERVER=ws://<Mac A IP>:8099 npx -y @jensoft-net/detox@21.0.0-alpha.5 logs
 ```
 
 - `http://<Mac A IP>:8099/v1/runs`
