@@ -45,14 +45,6 @@ const sidebars = {
     },
     {
       type: 'category',
-      label: 'Pilot-Powered Detox Testing',
-      items: [
-        'pilot/testing-with-pilot',
-        'pilot/best-practices',
-      ]
-    },
-    {
-      type: 'category',
       label: 'Troubleshooting',
       items: [
         'troubleshooting/building-the-app',
@@ -104,7 +96,6 @@ const sidebars = {
         'api/actions',
         'api/expect',
         'api/logger',
-        'api/pilot',
       ]
     },
     {
