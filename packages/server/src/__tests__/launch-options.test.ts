@@ -241,6 +241,8 @@ async function makeServer(options: ServerOptions = {}) {
     waitForBackground: call<Record<string, unknown>, void>(captured.handlers, 'waitForBackground'),
     deliverPayload: call<Record<string, unknown>, void>(captured.handlers, 'deliverPayload'),
     setSyncSettings: call<Record<string, unknown>, void>(captured.handlers, 'setSyncSettings'),
+    setOrientation: call<Record<string, unknown>, void>(captured.handlers, 'setOrientation'),
+    shake: call<Record<string, unknown>, void>(captured.handlers, 'shake'),
     invoke: call<Record<string, unknown>, InvokeResult>(captured.handlers, 'invoke'),
     setLocation: call<Record<string, unknown>, void>(captured.handlers, 'setLocation'),
     attachApp: call<{ allocationId: string; sessionId: string }, AppHandle>(captured.handlers, 'attachApp'),
@@ -890,6 +892,39 @@ describe('live payload delivery (deliverPayload)', () => {
     await expect(
       fixture.deliverPayload({ ...address, url: 'a://b', userNotification: VALUE }, {}),
     ).rejects.toMatchObject({ code: DetoxErrorCode.DETOX_INVALID_ARGUMENT });
+  });
+});
+
+describe('setOrientation and shake ride their frozen frames (parity)', () => {
+  it('relays setOrientation and shakeDevice, resolving on their Done frames', async () => {
+    const fixture = await withLaunchedApp();
+    const address = {
+      allocationId: fixture.allocation.allocationId,
+      appHandleId: fixture.launched.appHandleId,
+    };
+    const rotating = fixture.setOrientation({ ...address, orientation: 'landscape' }, {});
+    const frame = await fixture.app.waitFor((f) => f.type === 'setOrientation');
+    expect(frame.params).toEqual({ orientation: 'landscape' });
+    fixture.app.send({ type: 'setOrientationDone', messageId: frame.messageId, params: {} });
+    await rotating;
+
+    const shaking = fixture.shake({ ...address }, {});
+    const shakeFrame = await fixture.app.waitFor((f) => f.type === 'shakeDevice');
+    expect(shakeFrame.params).toEqual({});
+    fixture.app.send({ type: 'shakeDeviceDone', messageId: shakeFrame.messageId, params: {} });
+    await shaking;
+  });
+
+  it('refuses an orientation other than portrait or landscape', async () => {
+    const fixture = await withLaunchedApp();
+    const address = {
+      allocationId: fixture.allocation.allocationId,
+      appHandleId: fixture.launched.appHandleId,
+    };
+    await expect(fixture.setOrientation({ ...address, orientation: 'sideways' }, {})).rejects.toMatchObject({
+      code: DetoxErrorCode.DETOX_INVALID_ARGUMENT,
+      details: { method: 'setOrientation' },
+    });
   });
 });
 

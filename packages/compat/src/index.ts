@@ -705,6 +705,14 @@ export const device = sharedSurface('device', {
     await requireLaunchedApp('device.reloadReactNative').reloadReactNative({ signal });
   },
 
+  async setOrientation(orientation: 'portrait' | 'landscape', signal?: AbortSignal): Promise<void> {
+    await requireLaunchedApp('device.setOrientation').setOrientation(orientation, { signal });
+  },
+
+  async shake(signal?: AbortSignal): Promise<void> {
+    await requireLaunchedApp('device.shake').shake({ signal });
+  },
+
   // @issue DTX-4021: the sync-settings trio routes to the current app's handle — the setting
   // lives in one app's Detox instrumentation, so "no app launched" is the correct refusal.
 
@@ -834,12 +842,6 @@ export const device = sharedSurface('device', {
   // ── Typed refusals: v20 verbs whose mechanism has not landed ────────────
   // (each names itself so a red parity run states its reason)
 
-  shake(): Promise<never> {
-    return Promise.reject(notImplemented('device.shake'));
-  },
-  setOrientation(): Promise<never> {
-    return Promise.reject(notImplemented('device.setOrientation'));
-  },
   resetAppState(): Promise<never> {
     return Promise.reject(notImplemented('device.resetAppState'));
   },

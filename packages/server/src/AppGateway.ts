@@ -400,6 +400,16 @@ export class AppSession {
     return this._doneRoundTrip('setSyncSettings', params, options);
   }
 
+  /** The frozen `setOrientation` frame (v20 `actions.js`), resolved on the app's `setOrientationDone`. */
+  setOrientation(orientation: 'portrait' | 'landscape', options: SessionCallOptions = {}): Promise<void> {
+    return this._doneRoundTrip('setOrientation', { orientation }, options);
+  }
+
+  /** The frozen `shakeDevice` frame, resolved on the app's `shakeDeviceDone`. */
+  shake(options: SessionCallOptions = {}): Promise<void> {
+    return this._doneRoundTrip('shakeDevice', {}, options);
+  }
+
   /**
    * Registers a cleanup owed to this handle's death (spec 006's payload-file
    * lifetime). On an already-dead session the debt is due now, so it runs now.
@@ -496,7 +506,9 @@ export class AppSession {
       case 'waitForActiveDone':
       case 'waitForBackgroundDone':
       case 'deliverPayloadDone':
-      case 'setSyncSettingsDone': {
+      case 'setSyncSettingsDone':
+      case 'setOrientationDone':
+      case 'shakeDeviceDone': {
         // The state-wait / payload lane (spec 006): the native echoes the
         // request's own messageId, and the Done type must match what that id
         // is owed — a hostile process answering a state wait with someone

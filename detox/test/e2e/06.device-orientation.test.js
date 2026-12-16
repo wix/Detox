@@ -1,5 +1,4 @@
-// @issue 14 - Implement device.setOrientation
-describe.skip('Device Orientation', () => {
+describe('Device Orientation', () => {
   beforeEach(async() => {
     await device.reloadReactNative();
     await element(by.text('Orientation')).tap();

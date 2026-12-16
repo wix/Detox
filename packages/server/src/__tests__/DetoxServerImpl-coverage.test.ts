@@ -412,8 +412,6 @@ describe('every declared-but-unwired device action', () => {
     // (app-gateway.test.ts owns its behaviour now).
     // 'waitForBackground' / 'waitForActive' / 'deliverPayload' left with
     // spec 006 (launch-options.test.ts owns their behaviour now).
-    'shake',
-    'setOrientation',
     // 'setSyncSettings' left this list — wired for the parity corpus
     // (waitFor/sync work; its handler test lives beside the other
     // app-channel verbs).

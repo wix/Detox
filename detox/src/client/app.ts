@@ -243,6 +243,14 @@ export class DetoxAppImpl implements DetoxApp, InvocationExecutor {
     );
   };
 
+  readonly setOrientation = (orientation: 'portrait' | 'landscape', options?: AppCallOptions): Promise<void> =>
+    this.#operation('setOrientation', options, (wire) =>
+      this.#client.setOrientation({ ...this.#address(), orientation }, wire),
+    );
+
+  readonly shake = (options?: AppCallOptions): Promise<void> =>
+    this.#operation('shake', options, (wire) => this.#client.shake(this.#address(), wire));
+
   readonly sendUserNotification = (payload: unknown, options?: AppPayloadOptions): Promise<void> =>
     this.#operation('sendUserNotification', options, (wire) =>
       this.#client.deliverPayload(

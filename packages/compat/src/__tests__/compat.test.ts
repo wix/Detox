@@ -144,6 +144,8 @@ async function initCompat(overrides: Partial<CompatConfig> = {}): Promise<Fixtur
     'waitForBackground',
     'deliverPayload',
     'setSyncSettings',
+    'setOrientation',
+    'shake',
   ]) {
     server.onRequest<Record<string, unknown>, null>(method, async (params) => {
       received.push({ method, params });
@@ -935,6 +937,22 @@ describe('app-channel verbs on the current app', () => {
    * (`RuntimeDevice.js:334`); without it a v20 suite passing a RegExp would refuse where it used
    * to work.
    */
+  it('setOrientation and shake ride the live handle', async () => {
+    const { received } = await initCompat();
+    await expect(device.shake()).rejects.toMatchObject({ code: DetoxErrorCode.DETOX_NOT_INITIALIZED });
+    await device.launchApp();
+    await device.setOrientation('landscape');
+    expect(received.at(-1)).toEqual({
+      method: 'setOrientation',
+      params: { allocationId: 'alloc-1', appHandleId: 'handle-1', orientation: 'landscape' },
+    });
+    await device.shake();
+    expect(received.at(-1)).toEqual({
+      method: 'shake',
+      params: { allocationId: 'alloc-1', appHandleId: 'handle-1' },
+    });
+  });
+
   it('the sync-settings trio rides one setSyncSettings frame on the live handle', async () => {
     const { received } = await initCompat();
     await expect(device.disableSynchronization()).rejects.toMatchObject({
@@ -1127,8 +1145,6 @@ describe('the unported v20 surface', () => {
   it('every unported verb is a typed refusal naming itself — never a silent no-op', async () => {
     await initCompat();
     const refusals: Array<() => Promise<never>> = [
-      () => device.shake(),
-      () => device.setOrientation(),
       () => device.resetAppState(),
       () => device.takeScreenshot(),
       () => device.captureViewHierarchy(),

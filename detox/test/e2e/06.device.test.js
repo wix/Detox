@@ -99,8 +99,7 @@ describe('Device', () => {
     await expect(element(by.text('Hello!!!'))).toBeVisible();
   });
 
-  // @issue 5 - device.shake makes the app die
-  it.skip(':ios: shake() should shake screen', async () => {
+  it(':ios: shake() should shake screen', async () => {
     await device.reloadReactNative();
     await element(by.text('Shake')).tap();
     await device.shake();

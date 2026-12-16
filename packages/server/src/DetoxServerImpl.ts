@@ -18,6 +18,8 @@ import type {
   InvokeParams,
   InvokeResult,
   ReloadReactNativeParams,
+  SetOrientationParams,
+  ShakeParams,
   LaunchAppParams,
   LaunchAppResult,
   AttachAppParams,
@@ -357,8 +359,8 @@ export class DetoxServerImpl {
     this._serverPeer.onReloadReactNative(this._handleReloadReactNative.bind(this));
 
     // Every app-channel verb spec 003 leaves unwired answers the typed refusal after ownership.
-    this._serverPeer.onShake(notImplemented('shake'));
-    this._serverPeer.onSetOrientation(notImplemented('setOrientation'));
+    this._serverPeer.onShake(this._handleShake.bind(this));
+    this._serverPeer.onSetOrientation(this._handleSetOrientation.bind(this));
     this._serverPeer.onSetSyncSettings(this._handleSetSyncSettings.bind(this));
     this._serverPeer.onCurrentStatus(notImplemented('currentStatus'));
     this._serverPeer.onCaptureViewHierarchy(notImplemented('captureViewHierarchy'));
@@ -1467,6 +1469,26 @@ export class DetoxServerImpl {
     }
     this._say(ctx, 'info', '[server] setSyncSettings —', session.bundleId, 'on', allocation.lease.id);
     await session.setSyncSettings(frame, { signal: ctx.signal });
+  }
+
+  private async _handleSetOrientation(params: SetOrientationParams, ctx: RequestContext): Promise<void> {
+    if (params.orientation !== 'portrait' && params.orientation !== 'landscape') {
+      throw new DetoxError('setOrientation takes "portrait" or "landscape"', {
+        code: DetoxErrorCode.DETOX_INVALID_ARGUMENT,
+        details: { method: 'setOrientation', parameter: 'orientation', value: params.orientation },
+      });
+    }
+    const allocation = await this._ownedDevice(params.allocationId);
+    const session = this._liveAppSession(allocation, params.appHandleId);
+    this._say(ctx, 'info', '[server] setOrientation', params.orientation, '—', session.bundleId, 'on', allocation.lease.id);
+    await session.setOrientation(params.orientation, { signal: ctx.signal });
+  }
+
+  private async _handleShake(params: ShakeParams, ctx: RequestContext): Promise<void> {
+    const allocation = await this._ownedDevice(params.allocationId);
+    const session = this._liveAppSession(allocation, params.appHandleId);
+    this._say(ctx, 'info', '[server] shake —', session.bundleId, 'on', allocation.lease.id);
+    await session.shake({ signal: ctx.signal });
   }
 
   /**

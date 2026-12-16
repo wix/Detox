@@ -73,6 +73,9 @@ export interface DetoxOperations {
   enableSynchronization: unknown;
   disableSynchronization: unknown;
   setURLBlacklist: unknown;
+  // Device gestures the app performs on itself.
+  setOrientation: unknown;
+  shake: unknown;
 }
 
 /** Every long-running call the client can make. A closed vocabulary. */
@@ -665,6 +668,10 @@ export interface DetoxApp extends AsyncDisposable {
    * `detoxURLBlacklistRegex` in launch args). Frame: `{blacklistURLs}`.
    */
   readonly setURLBlacklist: (urls: readonly string[], options?: AppCallOptions) => Promise<void>;
+  /** Rotates the app to `portrait` or `landscape` (v20 `device.setOrientation`). */
+  readonly setOrientation: (orientation: 'portrait' | 'landscape', options?: AppCallOptions) => Promise<void>;
+  /** Sends a shake gesture to the app (v20 `device.shake`). */
+  readonly shake: (options?: AppCallOptions) => Promise<void>;
   /**
    * Delivers a user-notification payload to the running app, as a JSON value
    * (max 1 MiB serialized) — the server materializes it and sends the frozen
