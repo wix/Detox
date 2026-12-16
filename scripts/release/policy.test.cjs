@@ -125,6 +125,7 @@ test('native CI takes the newest completed farm run of the source commit on mast
 test('native CI requires the farm job itself, not only a green run', () => {
   const job = { name: adapter.nativeJob, conclusion: 'success', head_sha: context.sha };
   assert.equal(assertNativeJob([{ name: 'Pack', conclusion: 'success' }, job], context.sha), job);
+  assert.equal(assertNativeJob([{ ...job, conclusion: 'skipped' }, job], context.sha), job);
   for (const change of [{ conclusion: 'skipped' }, { conclusion: 'failure' }, { head_sha: 'b'.repeat(40) }]) {
     assert.throws(() => assertNativeJob([{ ...job, ...change }], context.sha), /did not pass/);
   }

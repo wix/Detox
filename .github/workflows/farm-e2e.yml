@@ -11,7 +11,8 @@ name: Farm e2e (iOS)
 # server, protocol, native and test changes (and for any path not listed as
 # lighter), the sanity file for relay and perfetto, no farm run for docs-only
 # pull requests. Master pushes always run at least sanity: a release needs a
-# farm run on its exact commit.
+# farm run on its exact commit. A master push whose tree equals the head of a
+# pull request that passed the farm in the last 24 hours reuses that run.
 on:
   push:
     branches: [master]
@@ -43,7 +44,9 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       suite: ${{ steps.pick.outputs.suite }}
+      reused: ${{ steps.reuse.outputs.run }}
     permissions:
+      actions: read
       contents: read
       pull-requests: read
     steps:
@@ -70,12 +73,33 @@ jobs:
           [ "$EVENT" = push ] && [ "$suite" = none ] && suite=sanity
           echo "suite=$suite" >> "$GITHUB_OUTPUT"
           echo "$suite"
+      - id: reuse
+        if: github.event_name == 'push'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+          JOB: e2e on the m1max farm
+        run: |
+          repo="repos/$GITHUB_REPOSITORY"
+          tree=$(gh api "$repo/git/commits/$SHA" --jq .tree.sha)
+          since=$(date -u -d '24 hours ago' +%FT%TZ)
+          gh api "$repo/actions/workflows/farm-e2e.yml/runs?event=pull_request&status=success&created=>=$since&per_page=100" \
+            --jq '.workflow_runs[] | select(.head_repository.full_name == "'"$GITHUB_REPOSITORY"'") | "\(.id) \(.head_sha)"' |
+          while read -r id sha; do
+            [ "$(gh api "$repo/git/commits/$sha" --jq .tree.sha)" = "$tree" ] || continue
+            job=$(gh api "$repo/actions/runs/$id/jobs?filter=latest" --jq ".jobs[] | select(.name == \"$JOB\" and .conclusion == \"success\") | .html_url")
+            [ -n "$job" ] || continue
+            echo "run=$job" >> "$GITHUB_OUTPUT"
+            echo "Tree $tree passed the farm in $job"
+            break
+          done
 
   # When both iOS products are cached, Linux passes them on and the Mac stays free.
   native-cached:
     name: iOS cache
     needs: triage
-    if: ${{ needs.triage.outputs.suite != 'none' && !startsWith(github.head_ref, 'ci/update-version-') }}
+    if: ${{ needs.triage.outputs.suite != 'none' && !needs.triage.outputs.reused && !startsWith(github.head_ref, 'ci/update-version-') }}
     runs-on: ubuntu-latest
     outputs:
       hit: ${{ steps.fw.outputs.cache-hit == 'true' && steps.app.outputs.cache-hit == 'true' }}
@@ -166,7 +190,7 @@ jobs:
   linux-js:
     name: JS bundles
     needs: triage
-    if: ${{ needs.triage.outputs.suite != 'none' && !startsWith(github.head_ref, 'ci/update-version-') }}
+    if: ${{ needs.triage.outputs.suite != 'none' && !needs.triage.outputs.reused && !startsWith(github.head_ref, 'ci/update-version-') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8
@@ -308,3 +332,14 @@ jobs:
             detox/test/artifacts/
             detox/test/e2e-results.json
           if-no-files-found: ignore
+
+  # Same name as farm-e2e: the release gate reads the job of this name that succeeded.
+  farm-e2e-reused:
+    name: e2e on the m1max farm
+    needs: triage
+    if: needs.triage.outputs.reused
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "The same tree passed the farm in $RUN"
+        env:
+          RUN: ${{ needs.triage.outputs.reused }}

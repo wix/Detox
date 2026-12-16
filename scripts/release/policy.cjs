@@ -83,9 +83,10 @@ function assertNativeCI(runs, sha) {
 }
 
 // A successful run may still have skipped the farm job; require that job itself.
+// Two jobs carry its name: the farm run and its reuse for the same tree. One of them is skipped.
 function assertNativeJob(jobs, sha) {
   check(Array.isArray(jobs), 'Invalid workflow jobs response');
-  const job = jobs.find((item) => item.name === adapter.nativeJob);
+  const job = jobs.find((item) => item.name === adapter.nativeJob && item.conclusion === 'success');
   check(
     job?.conclusion === 'success' && job.head_sha === sha,
     `Native CI job "${adapter.nativeJob}" did not pass for ${sha}`
