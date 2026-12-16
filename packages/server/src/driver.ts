@@ -34,6 +34,33 @@ export interface DriverModule {
  * the server's own log, and the server's `--max-pool` — what that number
  * bounds is the driver's call (the built-in pool: devices held plus kept warm).
  */
+/** The built-in values of `--device-ownership`: `all` answers `own`, `none` answers `use`. */
+export const DEVICE_OWNERSHIP_MODES = ['all', 'none'] as const;
+export type DeviceOwnershipMode = (typeof DEVICE_OWNERSHIP_MODES)[number];
+
+/** A device no test holds, as the driver lists it. */
+export interface UnheldDevice {
+  id: string;
+  name: string;
+  booted: boolean;
+}
+
+/**
+ * What the driver may do with a device no test holds:
+ * - `own`: hand it to a test, count it toward `--max-pool`, shut it down when the pool needs room;
+ * - `use`: hand it to a test, nothing else;
+ * - `skip`: leave it alone.
+ */
+export type DeviceOwnershipAnswer = 'own' | 'use' | 'skip';
+
+/** Asked by the driver whenever a test requests a device, about every device no test holds. */
+export type DeviceOwnership = (device: UnheldDevice) => DeviceOwnershipAnswer;
+
+export function deviceOwnership(mode: DeviceOwnershipMode): DeviceOwnership {
+  const answer: DeviceOwnershipAnswer = mode === 'all' ? 'own' : 'use';
+  return () => answer;
+}
+
 export interface DriverToolkit {
   appGateway: {
     listen(options?: AppGatewayOptions): Promise<AppGateway>;
@@ -46,6 +73,8 @@ export interface DriverToolkit {
   };
   log: DriverLog;
   maxPool: number;
+  /** `--device-ownership`. Absent: the driver owns only the devices it handed out. */
+  deviceOwnership?: DeviceOwnership;
 }
 
 /** The server's log as a driver sees it: a message and optional structured fields, at four levels. */

@@ -49,6 +49,7 @@ import {
   DevicePool,
   type AllocateResult,
   type CreatableDevice,
+  type DevicePoolDeps,
   type PoolCreateArgs,
   type PoolDeviceArgs,
   type PoolDriver,
@@ -96,6 +97,8 @@ export interface IosSimulatorDriverOptions {
   simulatorOps: SimulatorOps;
   /** The server's `--max-pool`: simulators held plus kept warm. */
   maxPool: number;
+  /** The server's `--device-ownership`, see {@link DevicePoolDeps.ownership}. */
+  ownership?: DevicePoolDeps['ownership'];
   /** The gateway library, off the toolkit: one listener per booted simulator. */
   listen: (options?: AppGatewayOptions) => Promise<AppGateway>;
   /** The server's log, off the toolkit. */
@@ -166,6 +169,7 @@ export class IosSimulatorDriver implements DeviceDriver, PoolDriver {
   constructor({
     simulatorOps,
     maxPool,
+    ownership,
     listen,
     log,
     iosFrameworkPath,
@@ -182,7 +186,7 @@ export class IosSimulatorDriver implements DeviceDriver, PoolDriver {
     this._preferredPort = preferredPort ?? NATIVE_DEFAULT_PORT;
     this._loginDeadlineMs = loginDeadlineMs;
     this._firstBootTimeoutMs = firstBootTimeoutMs ?? FIRST_BOOT_TIMEOUT_MS;
-    this.pool = new DevicePool({ driver: this, maxPool, log });
+    this.pool = new DevicePool({ driver: this, maxPool, log, ownership });
   }
 
   // ── the seam (DeviceDriver) ─────────────────────────────────────────────

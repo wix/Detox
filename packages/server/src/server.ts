@@ -13,6 +13,7 @@ import { PROTOCOL_VERSION } from '@detox-remote/protocol';
 import serverPackage from '../package.json';
 import { createDriver as createIosDriver, type SimulatorOps } from '@detox-remote/driver-ios';
 import { DriverHost, BUILTIN_DEVICE_TYPE } from './drivers';
+import { deviceOwnership as builtinOwnership, type DeviceOwnershipMode } from './driver';
 import { DetoxServerPeer } from './DetoxServerPeer';
 import { DetoxServerImpl } from './DetoxServerImpl';
 import { createWebSocketChannel } from '@detox-remote/core';
@@ -98,6 +99,8 @@ export interface ServerDeps {
   iosFrameworkPath?: string;
   /** `--first-boot-timeout`, in ms: the iOS driver's `simctl bootstatus` ceiling on a simulator's first boot. */
   firstBootTimeoutMs?: number;
+  /** `--device-ownership` (default: all). */
+  deviceOwnership?: DeviceOwnershipMode;
   /**
    * The blob lane's store (spec 007). `budgetBytes` is `--blob-budget`, the
    * lane's one operator knob; `root` is the blob-root @internal test
@@ -149,6 +152,7 @@ export async function createDetoxRemoteServer({
   simulatorOps,
   iosFrameworkPath,
   firstBootTimeoutMs,
+  deviceOwnership = 'all',
   blobs,
   localHelper,
   farm,
@@ -184,6 +188,7 @@ export async function createDetoxRemoteServer({
   // test seam.
   const driverHost = new DriverHost({
     maxPool,
+    deviceOwnership: builtinOwnership(deviceOwnership),
     builtin: [
       {
         type: BUILTIN_DEVICE_TYPE,

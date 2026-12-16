@@ -66,6 +66,16 @@ export interface DevicePoolDeps {
   maxPool: number;
   /** The server's log, off the toolkit. */
   log: DriverLog;
+  /**
+   * The server's `--device-ownership`. Each time a test requests a simulator,
+   * the pool asks it about every simulator no test holds:
+   * - `own`: the pool may hand it out; a booted one counts toward `--max-pool`
+   *   and is shut down when the pool needs room;
+   * - `use`: the pool may hand it out and never shuts it down;
+   * - `skip`: the pool does not touch it.
+   * Absent: the pool owns the simulators it handed out and uses the others.
+   */
+  ownership?: (device: DeviceInfo) => 'own' | 'use' | 'skip';
 }
 
 export interface AllocateArgs {
@@ -208,6 +218,7 @@ export class DevicePool {
   private _refusals = new Map<string, number>();
   private _driver: PoolDriver;
   private _maxPool: number;
+  private readonly _ownership?: DevicePoolDeps['ownership'];
   private _log: DriverLog;
   /** The server's signal (frozen constraint: detached work runs under it, never a client's). */
   private _controller = new AbortController();
@@ -225,8 +236,9 @@ export class DevicePool {
    */
   private _lock: Promise<unknown> = Promise.resolve();
 
-  constructor({ driver, maxPool, log }: DevicePoolDeps) {
+  constructor({ driver, maxPool, log, ownership }: DevicePoolDeps) {
     this._driver = driver;
+    this._ownership = ownership;
     this._maxPool = maxPool;
     this._log = log;
   }
@@ -404,8 +416,9 @@ export class DevicePool {
     signal?.throwIfAborted();
     // The driver's own `list` already narrows to its platform (spec 015); an
     // extra `filter` narrows further (a generic convenience, test-driven).
+    const skipped = await this._applyOwnership(signal);
     const listed = await this._listWithMemo(query, signal);
-    const devices = filter ? listed.filter(filter) : listed;
+    const devices = (filter ? listed.filter(filter) : listed).filter((d) => !skipped.has(d.udid));
 
     if (!devices.length) {
       const creatable = await this._creatable(args);
@@ -550,6 +563,41 @@ export class DevicePool {
       if (lruUdid === undefined) return;
       this._evict(lruUdid, `evicting warm device ${lruUdid} (LRU, pool at capacity)`);
     }
+  }
+
+  /**
+   * Applies `ownership` to every simulator no test holds, from the listing
+   * this allocation reads anyway. `own` puts a booted one into the warm set
+   * (one the pool never handed out as the least recently used); `use` and
+   * `skip` take it out of the warm set and leave it booted. Returns the
+   * simulators answered `skip`. A throwing `ownership` changes nothing.
+   */
+  private async _applyOwnership(signal: AbortSignal | undefined): Promise<Set<string>> {
+    const skip = new Set<string>();
+    if (!this._ownership) return skip;
+    for (const device of await this._listWithMemo({}, signal)) {
+      const { udid } = device;
+      if (this._busy.has(udid) || this._evicting.has(udid) || this._unknown.has(udid) || this._cleaning.has(udid)) {
+        continue;
+      }
+      let answer: 'own' | 'use' | 'skip';
+      try {
+        answer = this._ownership(device);
+      } catch (err) {
+        this._log.error(`--device-ownership failed for ${udid}: ${describeError(err)}`, { udid });
+        continue;
+      }
+      if (answer === 'skip') skip.add(udid);
+      if (answer === 'own') {
+        if (device.state === 'Booted' && !this._warm.has(udid)) {
+          this._warm.set(udid, 0);
+          this._log.info(`owns booted simulator ${udid} (${device.name}): it counts toward --max-pool`, { udid });
+        }
+      } else if (this._warm.delete(udid)) {
+        this._log.info(`released simulator ${udid} (${device.name}) without shutting it down: --device-ownership answered ${answer}`, { udid });
+      }
+    }
+    return skip;
   }
 
   /** Shuts a free booted device down, detached, under the server's signal; fenced off from picks until it settles. */

@@ -4,6 +4,7 @@ import type { SettingDescriptor } from '@detox-remote/core';
 import { DEFAULT_HOST } from './server';
 import { isLogLevel } from './log-sink';
 import { parseDuration } from './duration';
+import { DEVICE_OWNERSHIP_MODES } from './driver';
 
 const zPort = z.coerce.number().int().min(0).max(65_535, 'expected 0-65535');
 const zPositiveBytes = z.coerce.number().positive('expected a positive number of bytes');
@@ -52,6 +53,16 @@ export const SERVER_SETTINGS = [
     flag: '--max-pool',
     env: 'DETOX_SERVER_MAX_POOL',
     help: 'Max device pool size (default: 4)',
+  },
+  {
+    key: 'deviceOwnership',
+    schema: z.enum(DEVICE_OWNERSHIP_MODES),
+    flag: '--device-ownership',
+    env: 'DETOX_SERVER_DEVICE_OWNERSHIP',
+    help:
+      "Simulators no test holds: 'all' — the server may hand them out, counts them toward --max-pool " +
+      "and shuts them down when it needs room; 'none' — it may hand them out, nothing else " +
+      '(default: all; the local server of `detox test` runs with none)',
   },
   {
     key: 'firstBootTimeout',

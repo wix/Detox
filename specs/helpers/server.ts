@@ -87,6 +87,8 @@ export interface StartServerOptions {
   logLevel?: 'error' | 'warn' | 'info' | 'debug';
   /** `--app-output-budget` (bytes per launch) for the spawned server (spec 013). Implies a dedicated server. */
   appOutputBudget?: number;
+  /** `--device-ownership` for the spawned server. */
+  deviceOwnership?: 'all' | 'none';
 }
 
 /**
@@ -280,6 +282,7 @@ export async function startServer(options: StartServerOptions = {}): Promise<Det
   if (options.blobBudget !== undefined) flags.push('--blob-budget', String(options.blobBudget));
   if (options.logLevel !== undefined) flags.push('--log-level', options.logLevel);
   if (options.appOutputBudget !== undefined) flags.push('--app-output-budget', String(options.appOutputBudget));
+  if (options.deviceOwnership !== undefined) flags.push('--device-ownership', options.deviceOwnership);
   const blobRoot =
     options.blobRoot ??
     (options.isolatedBlobStore ? mkdtempSync(path.join(tmpdir(), 'detox-blob-store-')) : undefined);

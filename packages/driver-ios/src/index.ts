@@ -10,7 +10,7 @@
 import type { DeviceDriver, DriverToolkit } from '@detox-remote/server';
 
 import { IosSimulatorDriver } from './IosSimulatorDriver';
-import { SimulatorOps } from './SimulatorOps';
+import { SimulatorOps, type DeviceInfo } from './SimulatorOps';
 
 /** What the server's own wiring may hand the built-in beyond the toolkit: its test seam and its framework override. */
 export interface CreateIosDriverOptions {
@@ -28,9 +28,13 @@ export interface CreateIosDriverOptions {
 
 /** The one export a driver package must have (spec 015). */
 export function createDriver(toolkit: DriverToolkit, options: CreateIosDriverOptions = {}): DeviceDriver {
+  const { deviceOwnership } = toolkit;
   return new IosSimulatorDriver({
     simulatorOps: options.simulatorOps ?? new SimulatorOps({ exec: toolkit.exec }),
     maxPool: toolkit.maxPool,
+    ownership:
+      deviceOwnership &&
+      ((device: DeviceInfo) => deviceOwnership({ id: device.udid, name: device.name, booted: device.state === 'Booted' })),
     listen: (listenOptions) => toolkit.appGateway.listen(listenOptions),
     log: toolkit.log,
     iosFrameworkPath: options.iosFrameworkPath,

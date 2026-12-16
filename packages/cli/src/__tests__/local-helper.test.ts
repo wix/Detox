@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { decideHelper, ensureLocalHelper, exitedBeforeReadiness, helperPoolFor, machineHelperPool, restartLocalHelper } from '../local-helper';
+import { decideHelper, ensureLocalHelper, exitedBeforeReadiness, helperPoolFor, helperServerArgs, machineHelperPool, restartLocalHelper } from '../local-helper';
 
 interface EnvSnapshot {
   DETOX_LOCAL_HELPER_ROOT?: string;
@@ -134,5 +134,13 @@ describe('a helper that exits before readiness', () => {
   it('carries the exit status alone when there is no stderr', () => {
     const { message } = exitedBeforeReadiness(null, 'SIGKILL', path.join(tmpdir(), 'detox-no-such-stderr.log'));
     expect(message).toBe('detox local helper: server exited before readiness (code=null, signal=SIGKILL)');
+  });
+});
+
+describe('local helper server flags', () => {
+  it('uses simulators and shuts none down', () => {
+    expect(helperServerArgs(3)).toEqual([
+      '--port', '0', '--host', '127.0.0.1', '--max-pool', '3', '--device-ownership', 'none',
+    ]);
   });
 });

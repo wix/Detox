@@ -70,9 +70,11 @@ interface Coded {
  * not to `type: 'ios.simulator'`.
  */
 async function shutdownSingles(signal?: AbortSignal): Promise<SingleCandidate[]> {
+  // A simulator renamed away from its model (`iPhone 17 Pro B`) answers to no `type` query.
+  const models = new Set(await listDeviceTypeNames(signal));
   const byModel = new Map<string, SimulatorListing[]>();
   for (const sim of await listSimulators(signal)) {
-    if (!sim.isAvailable) continue;
+    if (!sim.isAvailable || !models.has(sim.name)) continue;
     byModel.set(sim.name, [...(byModel.get(sim.name) ?? []), sim]);
   }
   const singles: SingleCandidate[] = [];
@@ -274,11 +276,10 @@ test('release keeps the device warm; reallocation skips the boot', async (t) => 
 /**
  * Test 5 — eviction under pressure, scope respected. Two warm released
  * devices fill the cap; an allocation for a third model needs a fresh slot, so
- * the least recently used warm device is shut down — and only it. The device
- * booted behind the server's back before it started (found-booted, never
- * touched) must not be evicted, and must not eat pool capacity either.
+ * the least recently used warm devices are shut down — and only they. A
+ * device booted before the server started is the least recently used one.
  */
-test('eviction takes the least recently used warm device, never a foreign boot', async (t) => {
+test('eviction takes the least recently used warm devices, a simulator booted before the server first', async (t) => {
   const singles = await shutdownSingles(t.signal);
   assert.ok(singles.length >= 4, 'precondition: four idle single-simulator models');
   const [foreign, older, newer, incoming] = singles;
@@ -313,10 +314,10 @@ test('eviction takes the least recently used warm device, never a foreign boot',
       'Booted',
       'one slot was needed; the fresher warm device stays warm',
     );
-    assert.equal(
+    assert.notEqual(
       await simulatorState(foreign.udid, t.signal),
       'Booted',
-      'a found-booted device is not evictable until first touched',
+      'a device booted before the server started is the least recently used one',
     );
   } finally {
     await shutdownSimulatorExternally(foreign.udid).catch(() => undefined);
@@ -581,4 +582,54 @@ test('two greedy clients drain instead of livelocking', async (t) => {
   ]);
   assert.notEqual(bobPair[0].info.udid, bobPair[1].info.udid);
   await Promise.all(bobPair.map((device) => device.release()));
+});
+
+/**
+ * Test 10 — `--device-ownership none` hands simulators out and shuts none
+ * down, the one booted before the server started included.
+ */
+test('--device-ownership none shuts no simulator down', async (t) => {
+  const singles = await shutdownSingles(t.signal);
+  assert.ok(singles.length >= 3, 'precondition: three idle single-simulator models');
+  const [before, used, incoming] = singles;
+
+  await bootSimulatorExternally(before.udid, t.signal);
+  try {
+    await using server = await startServer({ dedicated: true, maxPool: 1, deviceOwnership: 'none', signal: t.signal });
+    await using detox = await connect({ server: server.address, signal: t.signal });
+
+    const first = await detox.allocateDevice({ type: 'ios.simulator', device: { model: used.model } });
+    await first.release();
+    await using second = await detox.allocateDevice({ type: 'ios.simulator', device: { model: incoming.model } });
+    assert.equal(second.info.udid, incoming.udid);
+    assert.equal(await simulatorState(before.udid, t.signal), 'Booted');
+    assert.equal(await simulatorState(used.udid, t.signal), 'Booted');
+  } finally {
+    await Promise.all([before, used].map((s) => shutdownSimulatorExternally(s.udid).catch(() => undefined)));
+  }
+});
+
+/**
+ * Test 11 — a simulator booted while the server sits idle counts toward
+ * --max-pool at the next request and is shut down for room.
+ */
+test('a simulator booted while the server is idle is shut down for room at the next request', async (t) => {
+  const singles = await shutdownSingles(t.signal);
+  assert.ok(singles.length >= 2, 'precondition: two idle single-simulator models');
+  const [later, incoming] = singles;
+
+  try {
+    await using server = await startServer({ dedicated: true, maxPool: 1, signal: t.signal });
+    await using detox = await connect({ server: server.address, signal: t.signal });
+    await bootSimulatorExternally(later.udid, t.signal);
+
+    await using device = await detox.allocateDevice({ type: 'ios.simulator', device: { model: incoming.model } });
+    assert.equal(device.info.udid, incoming.udid);
+    await waitUntil(
+      async () => (await simulatorState(later.udid, t.signal)) !== 'Booted',
+      { signal: t.signal, description: 'the simulator booted while the server was idle to be shut down for room' },
+    );
+  } finally {
+    await shutdownSimulatorExternally(later.udid).catch(() => undefined);
+  }
 });

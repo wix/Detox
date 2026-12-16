@@ -491,13 +491,95 @@ describe('DevicePool warm pool and eviction', () => {
    */
   it('never evicts a found-booted device and never counts it toward the cap', async () => {
     const { simulatorOps, shutdownCalls } = fakeSimulatorOps({
-      devices: [device('Foreign', 'udid-f', 'Booted'), device('C', 'udid-c')],
+      devices: [device('Manual', 'udid-f', 'Booted'), device('C', 'udid-c')],
     });
     const pool = poolOf(simulatorOps, 1);
 
     const claim = await pool.allocate({ allocationId: nextAllocationId(), query: {}, filter: (d) => d.udid === 'udid-c' });
     expect(claim.udid).toBe('udid-c');
     expect(shutdownCalls).toEqual([]);
+  });
+});
+
+describe('DevicePool --device-ownership', () => {
+  it('owns a simulator booted outside it and shuts it down first for room', async () => {
+    const { simulatorOps, shutdownCalls } = fakeSimulatorOps({
+      devices: [device('Manual', 'udid-f', 'Booted'), device('C', 'udid-c')],
+    });
+    const asked: unknown[] = [];
+    const handle = iosPool(simulatorOps, 1, (d) => {
+      asked.push(d);
+      return 'own';
+    });
+    const { pool } = handle;
+
+    const claim = await pool.allocate({ allocationId: nextAllocationId(), query: {}, filter: (d) => d.udid === 'udid-c' });
+    expect(claim.udid).toBe('udid-c');
+    expect(asked).toEqual([
+      { id: 'udid-f', name: 'Manual', booted: true },
+      { id: 'udid-c', name: 'C', booted: false },
+    ]);
+    await vi.waitFor(() => expect(shutdownCalls).toEqual(['udid-f']));
+    await handle.close();
+  });
+
+  it('hands out a simulator it may only use and never shuts it down', async () => {
+    const { simulatorOps, shutdownCalls } = fakeSimulatorOps({
+      devices: [device('Manual', 'udid-f', 'Booted'), device('C', 'udid-c')],
+    });
+    const handle = iosPool(simulatorOps, 1, () => 'use');
+    const { pool } = handle;
+
+    const first = await pool.allocate({ allocationId: nextAllocationId(), query: {} });
+    expect(first.udid).toBe('udid-f');
+    pool.release(first.udid, first.allocationId);
+    await pool.allocate({ allocationId: nextAllocationId(), query: {}, filter: (d) => d.udid === 'udid-c' });
+    expect(shutdownCalls).toEqual([]);
+    await handle.close();
+  });
+
+  it('never hands out a skipped simulator', async () => {
+    const { simulatorOps } = fakeSimulatorOps({
+      devices: [device('Grid', 'udid-g', 'Booted'), device('C', 'udid-c')],
+    });
+    const handle = iosPool(simulatorOps, 2, (d) => (d.id === 'udid-g' ? 'skip' : 'own'));
+    const claim = await handle.pool.allocate({ allocationId: nextAllocationId(), query: {} });
+    expect(claim.udid).toBe('udid-c');
+    await handle.close();
+  });
+
+  it('releases an owned warm simulator without shutting it down once the answer changes', async () => {
+    const { simulatorOps, shutdownCalls } = fakeSimulatorOps({
+      devices: [device('A', 'udid-a', 'Booted'), device('C', 'udid-c')],
+    });
+    let gridHoldsA = false;
+    const handle = iosPool(simulatorOps, 1, (d) => (gridHoldsA && d.id === 'udid-a' ? 'skip' : 'own'));
+    const { pool } = handle;
+
+    const first = await pool.allocate({ allocationId: nextAllocationId(), query: {}, filter: (d) => d.udid === 'udid-a' });
+    pool.release(first.udid, first.allocationId);
+    gridHoldsA = true;
+    const second = await pool.allocate({ allocationId: nextAllocationId(), query: {} });
+    expect(second.udid).toBe('udid-c');
+    expect(shutdownCalls).toEqual([]);
+    await handle.close();
+  });
+
+  it('changes nothing when the function throws, and says why', async () => {
+    const errors: string[] = [];
+    const spy = vi.spyOn(testLog, 'error').mockImplementation((message) => void errors.push(message));
+    const { simulatorOps, shutdownCalls } = fakeSimulatorOps({
+      devices: [device('Manual', 'udid-f', 'Booted'), device('C', 'udid-c')],
+    });
+    const handle = iosPool(simulatorOps, 1, () => {
+      throw new Error('journal unreadable');
+    });
+
+    await handle.pool.allocate({ allocationId: nextAllocationId(), query: {}, filter: (d) => d.udid === 'udid-c' });
+    expect(errors).toContainEqual(expect.stringContaining('journal unreadable'));
+    expect(shutdownCalls).toEqual([]);
+    spy.mockRestore();
+    await handle.close();
   });
 });
 

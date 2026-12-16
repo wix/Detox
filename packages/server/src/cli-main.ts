@@ -119,6 +119,7 @@ export async function runServerCli({ argv, env }: ServerCliInput): Promise<void>
   const port = resolved.port ?? 8080;
   const host = resolved.host ?? DEFAULT_HOST;
   const maxPool = resolved.maxPool ?? 4;
+  const deviceOwnership = resolved.deviceOwnership ?? 'all';
   // `resolved.firstBootTimeout` is a validated duration string — ms only here.
   const firstBootTimeoutMs =
     resolved.firstBootTimeout === undefined ? undefined : parseDuration(resolved.firstBootTimeout);
@@ -200,6 +201,7 @@ export async function runServerCli({ argv, env }: ServerCliInput): Promise<void>
     // the framework cache itself.
     iosFrameworkPath: env.DETOX_IOS_FRAMEWORK_PATH || undefined,
     firstBootTimeoutMs,
+    deviceOwnership,
     blobs: { root: blobRoot, budgetBytes: blobBudget },
     ...(localHelperToken !== undefined ? { localHelper: { token: localHelperToken } } : {}),
     ...(farmVersion !== undefined && farmNextFile !== undefined

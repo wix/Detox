@@ -12,6 +12,7 @@ npx detox server [options]
 | --port \<port\>              | DETOX_SERVER_PORT           | Port to listen on. Default: `8080`. `0` picks a free port.             |
 | --token \<token\>            | DETOX_SERVER_TOKEN          | Bearer token that clients must send. At least 8 characters. Prefer the env var: a command line is visible to every process on the machine. |
 | --max-pool \<n\>             | DETOX_SERVER_MAX_POOL       | Maximum number of simulators. Default: `4`.                            |
+| --device-ownership \<mode\>  | DETOX_SERVER_DEVICE_OWNERSHIP | Simulators no test holds. `all`: the server hands them out, counts booted ones toward `--max-pool` and shuts them down when it needs room. `none`: the server hands them out and shuts none down. Default: `all`. The local server of `detox test` uses `none`. |
 | --log-level \<level\>        | DETOX_SERVER_LOG_LEVEL      | `error`, `warn`, `info` or `debug`. Default: `info`.                   |
 | --help                       |                             | Show all options.                                                      |
 | --restart                    |                             | Restart the local server that `detox test` starts. Its pool is sized to this Mac. Cannot be combined with the other options. |

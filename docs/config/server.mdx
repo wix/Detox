@@ -43,6 +43,7 @@ Select the configuration with `-c`: `npx detox server -c ios.sim.debug`.
 | `port`              | `--port`                | Port to listen on. Server default: `8080`. Relay default: `0`, a free port.                        |
 | `maxPool`           | `--max-pool`            | Server only. Maximum number of simulators. Default: `4`.                                            |
 | `firstBootTimeout`  | `--first-boot-timeout`  | Server only. How long the first boot of a simulator may take, e.g. `10m`. Default: `10m`.           |
+| `deviceOwnership`   | `--device-ownership`    | Server only. Simulators no test holds: `all` hands them out, counts booted ones toward `maxPool` and shuts them down when the pool needs room; `none` hands them out and shuts none down. Default: `all`. |
 | `keepaliveWindow`   | `--keepalive-window`    | Seconds a client may stay unresponsive before its session ends. Default: `120`.                     |
 | `blobBudget`        | `--blob-budget`         | Size of the cache of uploaded apps. Default: 8 GiB.                                                 |
 | `logLevel`          | `--log-level`           | `error`, `warn`, `info` or `debug`. Default: `info`.                                                |

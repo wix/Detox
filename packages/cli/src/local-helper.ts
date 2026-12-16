@@ -488,6 +488,11 @@ function isHelperStatus(value: unknown): value is HelperStatus {
   );
 }
 
+/** The helper's `detox server` flags. A developer's Mac: the helper may use any simulator and shuts none down. */
+export function helperServerArgs(maxPool: number): string[] {
+  return ['--port', '0', '--host', '127.0.0.1', '--max-pool', String(maxPool), '--device-ownership', 'none'];
+}
+
 async function spawnHelper(
   cookiePath: string,
   maxPool: number,
@@ -495,7 +500,7 @@ async function spawnHelper(
 ): Promise<LocalHelperCookie> {
   signal?.throwIfAborted();
   const token = randomBytes(32).toString('hex');
-  const args = [serverCliPath(), '--port', '0', '--host', '127.0.0.1', '--max-pool', String(maxPool)];
+  const args = [serverCliPath(), ...helperServerArgs(maxPool)];
   // The helper's stderr goes to a file next to the cookie: a pipe would tie
   // the detached helper to this process, and the file is what explains a
   // helper that exits before readiness.

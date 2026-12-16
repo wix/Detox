@@ -15,7 +15,7 @@
 import { AbortError, DetoxError, DetoxErrorCode, NoMatchingDeviceError } from '@detox-remote/core';
 
 import { AppGateway, type AppGatewayOptions } from './AppGateway';
-import type { DeviceDriver, DriverModule, DriverToolkit } from './driver';
+import type { DeviceDriver, DeviceOwnership, DriverModule, DriverToolkit } from './driver';
 import { execWithRetries } from './exec';
 import { describeError, serverLog } from './log-sink';
 
@@ -38,6 +38,8 @@ export type BuiltinDriverEntry =
 export interface DriverHostOptions {
   /** The server's `--max-pool`, handed to every driver on its toolkit. */
   maxPool: number;
+  /** The server's `--device-ownership`, handed to every driver on its toolkit. */
+  deviceOwnership?: DeviceOwnership;
   builtin?: readonly BuiltinDriverEntry[];
   /** @internal test seam over the dynamic import (production: Node's own `import()`). */
   importer?: (specifier: string) => Promise<unknown>;
@@ -71,6 +73,7 @@ const refuseType = (message: string, type: string, reason: string, cause?: unkno
 
 export class DriverHost {
   private readonly _maxPool: number;
+  private readonly _deviceOwnership?: DeviceOwnership;
   private readonly _importer: (specifier: string) => Promise<unknown>;
   private readonly _entries = new Map<string, ResolvedDriver>();
   /** In-flight imports, so two concurrent allocations of one type share the import. */
@@ -78,8 +81,9 @@ export class DriverHost {
   private _started = false;
   private _closed = false;
 
-  constructor({ maxPool, builtin = [], importer }: DriverHostOptions) {
+  constructor({ maxPool, deviceOwnership, builtin = [], importer }: DriverHostOptions) {
     this._maxPool = maxPool;
+    this._deviceOwnership = deviceOwnership;
     this._importer = importer ?? ((specifier) => import(specifier));
     for (const entry of builtin) {
       const driver = 'driver' in entry ? entry.driver : entry.createDriver(this._toolkit());
@@ -226,6 +230,7 @@ export class DriverHost {
         debug: (message, fields) => serverLog.debug(message, fields),
       },
       maxPool: this._maxPool,
+      deviceOwnership: this._deviceOwnership,
     };
   }
 }
