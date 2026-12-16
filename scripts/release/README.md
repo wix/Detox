@@ -12,6 +12,7 @@ Detox-specific policy lives in `detox.cjs`, so the two copies can later be compa
 
 1. **Prepare** (Linux): checks that the actor is an admin, plans the version, and requires the farm e2e job to have passed on the exact source commit.
    The newest completed `farm-e2e.yml` run of that commit on `master` (push or manual) governs, and its farm job must have passed, not been skipped.
+   A push whose tree equals the head of a pull request that passed the farm in the last 24 hours passes by reusing that run.
    Then it installs locked dependencies, sets the version in the root and `detox` manifests, refreshes the `<major>.x` docs snapshot (stable releases only), and runs lint and unit tests.
    It takes `Detox-ios-*.tbz` from that farm run, the files the e2e tests ran on, and builds the JS and type files.
    Finally, it creates a local release commit, packs the tarball, validates their contents, and uploads everything as one artifact.
@@ -20,7 +21,8 @@ Detox-specific policy lives in `detox.cjs`, so the two copies can later be compa
 3. **Publish** (`ubuntu-24.04`, `id-token: write`): publishes the saved tarballs in order, without installing or rebuilding anything.
    npm scans each new version before exposing it, so the job polls the registry (up to 30 minutes per package) until the version is visible.
    A prerelease published under `latest` also moves the tag of its line (`alpha`, `rc` or `next`), so that tag never points at an older build.
-4. **Finalize**: verifies registry integrity, tags the source commit with the bare version, creates a GitHub release with notes generated from conventional commits (`feat` and `fix` only, grouped by `ios`/`android` scope), and opens the version PR labeled `release`. The PR body links the npm package, the source commit, the release notes, the farm e2e job and the release run.
+4. **Finalize**: verifies registry integrity, tags the source commit with the bare version, creates a GitHub release with notes generated from conventional commits (`feat` and `fix` only, grouped by `ios`/`android` scope), and, for a stable release, opens the version PR labeled `release`, which carries the version and the docs snapshot. The PR body links the npm package, the source commit, the release notes, the farm e2e job and the release run.
+   A prerelease gets no version PR: the finalize step deletes its `ci/update-version-<version>` branch. The repository keeps the version of the last stable release or merged version PR.
 
 Snapshots skip steps 2 and 4: they get a `<base>-snapshot.gha.<run_id>` version and the `snapshot` dist-tag only.
 

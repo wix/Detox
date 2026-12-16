@@ -350,6 +350,13 @@ async function finalize(github) {
   await ensureTag(github, pkg.version, manifest.sourceSha);
   const notes = fs.readFileSync(path.join(directory, 'notes.md'), 'utf8');
   const release = await ensureRelease(github, manifest, notes);
+  if (pkg.version.includes('-')) {
+    // A prerelease changes only `version`, which no release step reads: its release commit stays unmerged.
+    const branch = `ci/update-version-${pkg.version}`;
+    await github.request('DELETE', `${prefix}/git/refs/heads/${branch}`, undefined, { allow404: true });
+    summary(`Release: ${release.html_url}`);
+    return;
+  }
   const pr = await ensurePullRequest(github, manifest, pullRequestBody(manifest, release.html_url, notes));
   summary(`Release: ${release.html_url}\n\nVersion/documentation PR: ${pr.html_url}`);
 }
