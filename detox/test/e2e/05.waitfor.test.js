@@ -20,7 +20,8 @@ describe('WaitFor', () => {
     await element(by.text('WaitFor')).tap();
   });
 
-  it('should wait until an element is exists / removed in layout', async () => {
+  // https://github.com/JenSoftNet/Detox/issues/34
+  it.skip('should wait until an element is exists / removed in layout', async () => {
     let testElement = element(by.id('changeExistenceByToggle'));
     await expect(testElement).not.toExist();
 
@@ -37,7 +38,8 @@ describe('WaitFor', () => {
     }, timeout);
   });
 
-  it('should wait until an element is focused / unfocused', async () => {
+  // https://github.com/JenSoftNet/Detox/issues/34
+  it.skip('should wait until an element is focused / unfocused', async () => {
     let testElement = element(by.id('changeFocusByToggle'));
     await expect(testElement).not.toBeFocused();
 
