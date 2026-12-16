@@ -20,6 +20,8 @@ import type {
   ReloadReactNativeParams,
   SetOrientationParams,
   ShakeParams,
+  GenerateViewHierarchyXmlParams,
+  GenerateViewHierarchyXmlResult,
   LaunchAppParams,
   LaunchAppResult,
   AttachAppParams,
@@ -364,7 +366,7 @@ export class DetoxServerImpl {
     this._serverPeer.onSetSyncSettings(this._handleSetSyncSettings.bind(this));
     this._serverPeer.onCurrentStatus(notImplemented('currentStatus'));
     this._serverPeer.onCaptureViewHierarchy(notImplemented('captureViewHierarchy'));
-    this._serverPeer.onGenerateViewHierarchyXml(notImplemented('generateViewHierarchyXml'));
+    this._serverPeer.onGenerateViewHierarchyXml(this._handleGenerateViewHierarchyXml.bind(this));
   }
 
   private async _handleAllocateDevice(
@@ -1489,6 +1491,19 @@ export class DetoxServerImpl {
     const session = this._liveAppSession(allocation, params.appHandleId);
     this._say(ctx, 'info', '[server] shake —', session.bundleId, 'on', allocation.lease.id);
     await session.shake({ signal: ctx.signal });
+  }
+
+  private async _handleGenerateViewHierarchyXml(
+    params: GenerateViewHierarchyXmlParams,
+    ctx: RequestContext,
+  ): Promise<GenerateViewHierarchyXmlResult> {
+    const allocation = await this._ownedDevice(params.allocationId);
+    const session = this._liveAppSession(allocation, params.appHandleId);
+    this._say(ctx, 'info', '[server] generateViewHierarchyXml —', session.bundleId, 'on', allocation.lease.id);
+    const viewHierarchy = await session.generateViewHierarchyXml(params.shouldInjectTestIds === true, {
+      signal: ctx.signal,
+    });
+    return { viewHierarchy };
   }
 
   /**

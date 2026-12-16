@@ -417,7 +417,6 @@ describe('every declared-but-unwired device action', () => {
     // app-channel verbs).
     'currentStatus',
     'captureViewHierarchy',
-    'generateViewHierarchyXml',
   ];
 
   /**

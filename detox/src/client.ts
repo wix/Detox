@@ -76,6 +76,8 @@ export interface DetoxOperations {
   // Device gestures the app performs on itself.
   setOrientation: unknown;
   shake: unknown;
+  // Inspection.
+  generateViewHierarchyXml: unknown;
 }
 
 /** Every long-running call the client can make. A closed vocabulary. */
@@ -672,6 +674,11 @@ export interface DetoxApp extends AsyncDisposable {
   readonly setOrientation: (orientation: 'portrait' | 'landscape', options?: AppCallOptions) => Promise<void>;
   /** Sends a shake gesture to the app (v20 `device.shake`). */
   readonly shake: (options?: AppCallOptions) => Promise<void>;
+  /**
+   * The app's view hierarchy as XML (v20 `device.generateViewHierarchyXml`).
+   * With `shouldInjectTestIds`, views without a test ID get a generated one.
+   */
+  readonly generateViewHierarchyXml: (shouldInjectTestIds?: boolean, options?: AppCallOptions) => Promise<string>;
   /**
    * Delivers a user-notification payload to the running app, as a JSON value
    * (max 1 MiB serialized) — the server materializes it and sends the frozen

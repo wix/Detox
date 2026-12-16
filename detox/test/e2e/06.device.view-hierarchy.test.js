@@ -2,8 +2,7 @@ const {expectViewHierarchySnapshotToMatch} = require("./utils/snapshot");
 
 const jestExpect = require('expect').default;
 
-// @issue 13 - Implement device.generateViewHierarchyXml
-describe.skip('generate view hierarchy', () => {
+describe('generate view hierarchy', () => {
   beforeAll(async () => {
     await device.launchApp();
   });

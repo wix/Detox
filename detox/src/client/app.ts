@@ -251,6 +251,16 @@ export class DetoxAppImpl implements DetoxApp, InvocationExecutor {
   readonly shake = (options?: AppCallOptions): Promise<void> =>
     this.#operation('shake', options, (wire) => this.#client.shake(this.#address(), wire));
 
+  readonly generateViewHierarchyXml = async (
+    shouldInjectTestIds = false,
+    options?: AppCallOptions,
+  ): Promise<string> => {
+    const { viewHierarchy } = await this.#operation('generateViewHierarchyXml', options, (wire) =>
+      this.#client.generateViewHierarchyXml({ ...this.#address(), shouldInjectTestIds }, wire),
+    );
+    return viewHierarchy;
+  };
+
   readonly sendUserNotification = (payload: unknown, options?: AppPayloadOptions): Promise<void> =>
     this.#operation('sendUserNotification', options, (wire) =>
       this.#client.deliverPayload(
@@ -346,19 +356,18 @@ export class DetoxAppImpl implements DetoxApp, InvocationExecutor {
   }
 
   /** One spec-006 verb as a registry operation; the wire call is the body. */
-  #operation(
+  #operation<T = void>(
     name: DetoxOperationName,
     options: AppCallOptions | undefined,
-    execute: (wire: AppWireCallOptions) => Promise<void>,
-  ): Promise<void> {
-    return this.#registry.run<void>(name, {
+    execute: (wire: AppWireCallOptions) => Promise<T>,
+  ): Promise<T> {
+    return this.#registry.run<T>(name, {
       signal: options?.signal,
-      execute: async (op) => {
-        await execute({
+      execute: (op) =>
+        execute({
           signal: op.signal,
           onProgress: (value) => this.#routeWireProgress(op, value),
-        });
-      },
+        }),
     });
   }
 

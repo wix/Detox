@@ -37,7 +37,7 @@ import type { IncomingMessage } from 'node:http';
 
 import { WebSocketServer, type WebSocket, type RawData } from 'ws';
 import { AbortError, DetoxError, DetoxErrorCode } from '@detox-remote/core';
-import type { InvokeResult } from '@detox-remote/protocol';
+import type { GenerateViewHierarchyXmlResult, InvokeResult } from '@detox-remote/protocol';
 import { describeError, type LogLevel } from './log-sink';
 import { serverRankTrace, type RequestTrace } from './request-scope';
 
@@ -130,8 +130,14 @@ interface InvokeWaiter {
 interface DoneWaiter {
   /** The Done type this id is owed (`waitForActive` → `waitForActiveDone`). */
   doneType: string;
-  resolve: () => void;
+  resolve: (params: unknown) => void;
   reject: (error: Error) => void;
+}
+
+/** The frame type sent and the type the app answers with, when it is not `<type>Done`. */
+interface RoundTripTypes {
+  type: string;
+  doneType: string;
 }
 
 /** The `{ signal }` bag every session call takes — abort is abandonment. */
@@ -373,11 +379,11 @@ export class AppSession {
    * {@link invoke}.
    */
   waitForActive(options: SessionCallOptions = {}): Promise<void> {
-    return this._doneRoundTrip('waitForActive', {}, options);
+    return this._doneRoundTrip('waitForActive', {}, options).then(() => undefined);
   }
 
   waitForBackground(options: SessionCallOptions = {}): Promise<void> {
-    return this._doneRoundTrip('waitForBackground', {}, options);
+    return this._doneRoundTrip('waitForBackground', {}, options).then(() => undefined);
   }
 
   /**
@@ -387,7 +393,7 @@ export class AppSession {
    * raw value), resolved on the app's `deliverPayloadDone`.
    */
   deliverPayload(params: Record<string, unknown>, options: SessionCallOptions = {}): Promise<void> {
-    return this._doneRoundTrip('deliverPayload', params, options);
+    return this._doneRoundTrip('deliverPayload', params, options).then(() => undefined);
   }
 
   /**
@@ -397,17 +403,27 @@ export class AppSession {
    * app's word is the only source.
    */
   setSyncSettings(params: Record<string, unknown>, options: SessionCallOptions = {}): Promise<void> {
-    return this._doneRoundTrip('setSyncSettings', params, options);
+    return this._doneRoundTrip('setSyncSettings', params, options).then(() => undefined);
+  }
+
+  /** The frozen `generateViewHierarchyXml` frame, resolved with the XML of the app's `generateViewHierarchyXmlResult`. */
+  async generateViewHierarchyXml(shouldInjectTestIds: boolean, options: SessionCallOptions = {}): Promise<string> {
+    const params = await this._doneRoundTrip(
+      { type: 'generateViewHierarchyXml', doneType: 'generateViewHierarchyXmlResult' },
+      { shouldInjectTestIds },
+      options,
+    );
+    return (params as GenerateViewHierarchyXmlResult).viewHierarchy;
   }
 
   /** The frozen `setOrientation` frame (v20 `actions.js`), resolved on the app's `setOrientationDone`. */
   setOrientation(orientation: 'portrait' | 'landscape', options: SessionCallOptions = {}): Promise<void> {
-    return this._doneRoundTrip('setOrientation', { orientation }, options);
+    return this._doneRoundTrip('setOrientation', { orientation }, options).then(() => undefined);
   }
 
   /** The frozen `shakeDevice` frame, resolved on the app's `shakeDeviceDone`. */
   shake(options: SessionCallOptions = {}): Promise<void> {
-    return this._doneRoundTrip('shakeDevice', {}, options);
+    return this._doneRoundTrip('shakeDevice', {}, options).then(() => undefined);
   }
 
   /**
@@ -424,21 +440,23 @@ export class AppSession {
 
   /** One frame out, one echoed Done frame back — the state-wait/payload lane. */
   private _doneRoundTrip(
-    type: string,
+    frameType: string | RoundTripTypes,
     params: Record<string, unknown>,
     { signal }: SessionCallOptions,
-  ): Promise<void> {
+  ): Promise<unknown> {
+    const { type, doneType } =
+      typeof frameType === 'string' ? { type: frameType, doneType: `${frameType}Done` } : frameType;
     if (this._dead) return Promise.reject(this._deathError());
     if (signal?.aborted) return Promise.reject(new AbortError(signal.reason));
 
     const messageId = this._nextMessageId++;
-    let resolve!: () => void;
+    let resolve!: (params: unknown) => void;
     let reject!: (error: Error) => void;
-    const promise = new Promise<void>((res, rej) => {
+    const promise = new Promise<unknown>((res, rej) => {
       resolve = res;
       reject = rej;
     });
-    this._pendingDone.set(messageId, { doneType: `${type}Done`, resolve, reject });
+    this._pendingDone.set(messageId, { doneType, resolve, reject });
 
     const onAbort = (): void => {
       // Abandonment, like invoke: the app is told nothing, the id is burned,
@@ -508,7 +526,8 @@ export class AppSession {
       case 'deliverPayloadDone':
       case 'setSyncSettingsDone':
       case 'setOrientationDone':
-      case 'shakeDeviceDone': {
+      case 'shakeDeviceDone':
+      case 'generateViewHierarchyXmlResult': {
         // The state-wait / payload lane (spec 006): the native echoes the
         // request's own messageId, and the Done type must match what that id
         // is owed — a hostile process answering a state wait with someone
@@ -526,7 +545,7 @@ export class AppSession {
           return;
         }
         this._pendingDone.delete(frame.messageId);
-        waiter.resolve();
+        waiter.resolve(frame.params);
         return;
       }
       case 'AppWillTerminateWithError':

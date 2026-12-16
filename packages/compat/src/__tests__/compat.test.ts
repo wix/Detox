@@ -152,6 +152,14 @@ async function initCompat(overrides: Partial<CompatConfig> = {}): Promise<Fixtur
       return null;
     });
   }
+  server.onRequest<Record<string, unknown>, { viewHierarchy: string }>(
+    'generateViewHierarchyXml',
+    async (params) => {
+      received.push({ method: 'generateViewHierarchyXml', params });
+      return { viewHierarchy: '<ViewHierarchy/>' };
+    },
+  );
+
   server.onRequest<Record<string, unknown>, { result?: unknown }>('invoke', async (params) => {
     received.push({ method: 'invoke', params });
     return {};
@@ -953,6 +961,16 @@ describe('app-channel verbs on the current app', () => {
     });
   });
 
+  it('generateViewHierarchyXml returns the XML of the live handle', async () => {
+    const { received } = await initCompat();
+    await device.launchApp();
+    await expect(device.generateViewHierarchyXml(true)).resolves.toBe('<ViewHierarchy/>');
+    expect(received.at(-1)).toEqual({
+      method: 'generateViewHierarchyXml',
+      params: { allocationId: 'alloc-1', appHandleId: 'handle-1', shouldInjectTestIds: true },
+    });
+  });
+
   it('the sync-settings trio rides one setSyncSettings frame on the live handle', async () => {
     const { received } = await initCompat();
     await expect(device.disableSynchronization()).rejects.toMatchObject({
@@ -1148,7 +1166,6 @@ describe('the unported v20 surface', () => {
       () => device.resetAppState(),
       () => device.takeScreenshot(),
       () => device.captureViewHierarchy(),
-      () => device.generateViewHierarchyXml(),
       () => device.pressBack(),
       () => device.reverseTcpPort(),
       () => device.unreverseTcpPort(),

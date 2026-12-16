@@ -713,6 +713,12 @@ export const device = sharedSurface('device', {
     await requireLaunchedApp('device.shake').shake({ signal });
   },
 
+  async generateViewHierarchyXml(shouldInjectTestIds = false, signal?: AbortSignal): Promise<string> {
+    return requireLaunchedApp('device.generateViewHierarchyXml').generateViewHierarchyXml(shouldInjectTestIds, {
+      signal,
+    });
+  },
+
   // @issue DTX-4021: the sync-settings trio routes to the current app's handle — the setting
   // lives in one app's Detox instrumentation, so "no app launched" is the correct refusal.
 
@@ -850,9 +856,6 @@ export const device = sharedSurface('device', {
   },
   captureViewHierarchy(): Promise<never> {
     return Promise.reject(notImplemented('device.captureViewHierarchy'));
-  },
-  generateViewHierarchyXml(): Promise<never> {
-    return Promise.reject(notImplemented('device.generateViewHierarchyXml'));
   },
   pressBack(): Promise<never> {
     return Promise.reject(notImplemented('device.pressBack'));

@@ -243,6 +243,10 @@ async function makeServer(options: ServerOptions = {}) {
     setSyncSettings: call<Record<string, unknown>, void>(captured.handlers, 'setSyncSettings'),
     setOrientation: call<Record<string, unknown>, void>(captured.handlers, 'setOrientation'),
     shake: call<Record<string, unknown>, void>(captured.handlers, 'shake'),
+    generateViewHierarchyXml: call<Record<string, unknown>, { viewHierarchy: string }>(
+      captured.handlers,
+      'generateViewHierarchyXml',
+    ),
     invoke: call<Record<string, unknown>, InvokeResult>(captured.handlers, 'invoke'),
     setLocation: call<Record<string, unknown>, void>(captured.handlers, 'setLocation'),
     attachApp: call<{ allocationId: string; sessionId: string }, AppHandle>(captured.handlers, 'attachApp'),
@@ -925,6 +929,25 @@ describe('setOrientation and shake ride their frozen frames (parity)', () => {
       code: DetoxErrorCode.DETOX_INVALID_ARGUMENT,
       details: { method: 'setOrientation' },
     });
+  });
+});
+
+describe('generateViewHierarchyXml rides its frozen frame (parity)', () => {
+  it('relays shouldInjectTestIds and returns the XML of generateViewHierarchyXmlResult', async () => {
+    const fixture = await withLaunchedApp();
+    const address = {
+      allocationId: fixture.allocation.allocationId,
+      appHandleId: fixture.launched.appHandleId,
+    };
+    const generating = fixture.generateViewHierarchyXml({ ...address, shouldInjectTestIds: true }, {});
+    const frame = await fixture.app.waitFor((f) => f.type === 'generateViewHierarchyXml');
+    expect(frame.params).toEqual({ shouldInjectTestIds: true });
+    fixture.app.send({
+      type: 'generateViewHierarchyXmlResult',
+      messageId: frame.messageId,
+      params: { viewHierarchy: '<ViewHierarchy/>' },
+    });
+    await expect(generating).resolves.toEqual({ viewHierarchy: '<ViewHierarchy/>' });
   });
 });
 
