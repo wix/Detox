@@ -45,6 +45,7 @@ jobs:
     outputs:
       suite: ${{ steps.pick.outputs.suite }}
       reused: ${{ steps.reuse.outputs.run }}
+      reused-id: ${{ steps.reuse.outputs.id }}
     permissions:
       actions: read
       contents: read
@@ -91,6 +92,7 @@ jobs:
             job=$(gh api "$repo/actions/runs/$id/jobs?filter=latest" --jq ".jobs[] | select(.name == \"$JOB\" and .conclusion == \"success\") | .html_url")
             [ -n "$job" ] || continue
             echo "run=$job" >> "$GITHUB_OUTPUT"
+            echo "id=$id" >> "$GITHUB_OUTPUT"
             echo "Tree $tree passed the farm in $job"
             break
           done
@@ -334,12 +336,26 @@ jobs:
           if-no-files-found: ignore
 
   # Same name as farm-e2e: the release gate reads the job of this name that succeeded.
+  # The release takes ios-framework from this run, so it is copied from the reused run.
   farm-e2e-reused:
     name: e2e on the m1max farm
     needs: triage
     if: needs.triage.outputs.reused
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
     steps:
       - run: echo "The same tree passed the farm in $RUN"
         env:
           RUN: ${{ needs.triage.outputs.reused }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: ios-framework
+          run-id: ${{ needs.triage.outputs.reused-id }}
+          github-token: ${{ github.token }}
+          path: detox
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-framework
+          path: detox/Detox-ios-*.tbz
+          if-no-files-found: error
