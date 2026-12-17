@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.xmlpull.v1.XmlSerializer
 import java.io.StringWriter
 import kotlin.coroutines.resume
@@ -45,6 +46,10 @@ private const val GET_HTML_SCRIPT = """
   }
 })();
 """
+
+internal const val WEB_VIEW_HTML_TIMEOUT_MS = 2000L
+internal const val WEB_VIEW_HTML_UNAVAILABLE =
+    "<!-- The web view did not return its HTML within $WEB_VIEW_HTML_TIMEOUT_MS ms -->"
 
 object ViewHierarchyGenerator {
     @JvmStatic
@@ -112,13 +117,20 @@ object ViewHierarchyGenerator {
         serializer.cdsect(html)
     }
 
-    private suspend fun getWebViewHtml(webView: WebView): String = withContext(Dispatchers.Main) {
-        suspendCancellableCoroutine { cancellableContinuation ->
-            webView.evaluateJavascript(GET_HTML_SCRIPT) { html ->
-                cancellableContinuation.resume(html.unescapeUnicodeString())
+    /**
+     * A web view that is being torn down never calls back. Without a time limit, the caller
+     * (the thread that serves Detox requests) then waits here forever.
+     */
+    private suspend fun getWebViewHtml(webView: WebView): String =
+        withTimeoutOrNull(WEB_VIEW_HTML_TIMEOUT_MS) {
+            withContext(Dispatchers.Main) {
+                suspendCancellableCoroutine { cancellableContinuation ->
+                    webView.evaluateJavascript(GET_HTML_SCRIPT) { html ->
+                        cancellableContinuation.resume(html.unescapeUnicodeString())
+                    }
+                }
             }
-        }
-    }
+        } ?: WEB_VIEW_HTML_UNAVAILABLE
 
     private fun String.unescapeUnicodeString(): String {
         // Replace all Unicode escape sequences (e.g., \u003C -> <)
