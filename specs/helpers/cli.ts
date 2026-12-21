@@ -30,6 +30,7 @@ const AMBIENT_KEYS = [
   'DETOX_CONFIG_SNAPSHOT_PATH',
   'DETOX_SERVER_URL',
   'DETOX_LOCAL_HELPER_ROOT',
+  'DETOX_LOCAL_HELPER_DRAIN_TIMEOUT',
   // Hand-kept, not imported from `@detox-remote/*` — helpers stay on the
   // public dialect the way accept files do.
   'DETOX_SERVER_HOST',

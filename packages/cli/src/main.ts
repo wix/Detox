@@ -90,9 +90,12 @@ explicit-server path at ws://127.0.0.1:8080. The helper's pool is the
 runner's -w/--maxWorkers. Without it, \`detox test\` picks one simulator per
 performance core, as many as fit in memory at 2.5 GB each after 4 GB kept
 for the system (DETOX_LOCAL_HELPER_GB_PER_SIMULATOR sets the 2.5), and
-passes that number to the runner as --maxWorkers. A running helper with a
-smaller pool, or from another Detox version, is restarted when it has no
-active sessions; with active sessions it is used as is and \`detox test\` prints a warning.
+passes that number to the runner as --maxWorkers. A running helper from
+another Detox version is replaced when it has no active sessions; while it
+has sessions, \`detox test\` waits up to 240 s for them to end
+(DETOX_LOCAL_HELPER_DRAIN_TIMEOUT sets the seconds), then fails. A running
+helper with a smaller pool is replaced when it has no active sessions;
+otherwise \`detox test\` uses it and prints a warning.
 
 Before a run against a local server, \`detox test\` does what
 \`detox build-framework-cache\` does; a component already built is skipped.
@@ -153,7 +156,11 @@ async function runTest(rest: readonly string[]): Promise<void> {
     } else {
       const workers = readMaxWorkers(invocation.argv);
       const spawnPool = machineHelperPool(process.env);
-      const helper = await ensureLocalHelper({ maxPool: workers.workers, spawnPool });
+      const helper = await ensureLocalHelper(
+        { maxPool: workers.workers, spawnPool },
+        { onWait: (message) => console.warn(`detox test: ${message}`) },
+      );
+      if (helper.notice !== undefined) console.log(`detox test: ${helper.notice}`);
       if (!workers.present) {
         const end = invocation.argv.indexOf('--');
         const count = String(Math.min(spawnPool, helper.maxPool));

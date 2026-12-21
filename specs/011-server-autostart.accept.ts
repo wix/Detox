@@ -21,6 +21,7 @@ import {
   createLocalHelperSandbox,
   DEFAULT_LOCAL_SERVER_URL,
   readLocalHelperCookie,
+  recordLocalHelperVersion,
   startIncompatibleLocalHelper,
   writeDeadLocalHelperCookie,
 } from './helpers/local-autostart';
@@ -409,4 +410,46 @@ void test('detox server --restart stays helper mode around serving flags and def
   assert.match(cookie.url, /^ws:\/\/127\.0\.0\.1:\d+$/);
   assert.ok(!cookie.url.endsWith(':9'), 'restart did not apply the project/env server port');
   assert.ok(isPidAlive(cookie.pid), 'the helper started despite hostile serving defaults');
+});
+
+/**
+ * Test 10 - upgrading Detox upgrades the helper. A helper spawned by
+ * another Detox version, idle and helper-owned, is replaced by one of this
+ * CLI's version on the next `detox test`, and the run says so.
+ */
+void test('an idle helper of another Detox version is replaced on the next run', async (t) => {
+  await using helper = await createLocalHelperSandbox();
+  const seedProject = await writeProject({
+    '.detoxrc.js': {
+      testRunner: { args: { $0: probeCommand(), receipt: 'seed.json' } },
+      apps: { app: { type: 'ios.app', name: 'example', bundleId: 'com.example.app' } },
+      devices: { sim: { type: 'ios.simulator', device: { type: 'iPhone 17 Pro' } } },
+      configurations: { only: { device: 'sim', app: 'app' } },
+    },
+  });
+  const seeded = await runDetoxCli(['test'], { cwd: seedProject.dir, env: helper.env(), signal: t.signal });
+  assert.equal(seeded.exitCode, 0, `expected seed run to pass, stderr:\n${seeded.stderr}`);
+  const oldCookie = await recordLocalHelperVersion(helper, '21.0.0-alpha.0');
+
+  const project = await writeProject({
+    '.detoxrc.js': {
+      testRunner: { args: { $0: probeCommand(), receipt: 'receipt.json' } },
+      apps: { app: { type: 'ios.app', name: 'example', bundleId: 'com.example.app' } },
+      devices: { sim: { type: 'ios.simulator', device: { type: 'iPhone 17 Pro' } } },
+      configurations: { only: { device: 'sim', app: 'app' } },
+    },
+  });
+  const result = await runDetoxCli(['test'], { cwd: project.dir, env: helper.env(), signal: t.signal });
+  assert.equal(result.exitCode, 0, `expected the upgraded run to pass, stderr:\n${result.stderr}`);
+  assert.match(result.output, /replaced the local helper .*21\.0\.0-alpha\.0/);
+  assert.doesNotMatch(result.output, /as is/);
+  await waitUntil(() => !isPidAlive(oldCookie.pid), {
+    signal: t.signal,
+    description: 'the helper of the other version to exit',
+  });
+  const newCookie = await readLocalHelperCookie(helper);
+  assert.notEqual(newCookie.pid, oldCookie.pid, 'the run spawned a new helper');
+  assert.notEqual(newCookie.detoxVersion, '21.0.0-alpha.0');
+  const receipt = await readProbeReceipt(project.path('receipt.json'));
+  assert.equal(receipt.snapshot.client.server, newCookie.url);
 });

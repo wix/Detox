@@ -26,6 +26,7 @@ export interface LocalHelperCookie {
   readonly protocol: number;
   readonly token?: string;
   readonly serverVersion?: string;
+  readonly detoxVersion?: string;
   readonly startedAt: string;
 }
 
@@ -55,7 +56,9 @@ export async function createLocalHelperSandbox(): Promise<LocalHelperSandbox> {
     root,
     cookiePath,
     lockPath,
-    env: () => ({ [DETOX_LOCAL_HELPER_ROOT_ENV]: root }),
+    // A busy helper of another version fails the run at once instead of
+    // waiting for its sessions to end.
+    env: () => ({ [DETOX_LOCAL_HELPER_ROOT_ENV]: root, DETOX_LOCAL_HELPER_DRAIN_TIMEOUT: '0' }),
     stop,
     [Symbol.asyncDispose]: stop,
   };
@@ -94,6 +97,19 @@ export async function writeDeadLocalHelperCookie(
     startedAt: new Date().toISOString(),
     ...fields,
   };
+  await writeFile(source.cookiePath, JSON.stringify(cookie, null, 2), { mode: 0o600 });
+  return cookie;
+}
+
+/**
+ * Rewrites the running helper's cookie as if an older Detox install had
+ * spawned it: same process, same token, another recorded version.
+ */
+export async function recordLocalHelperVersion(
+  source: Pick<LocalHelperSandbox, 'cookiePath'>,
+  detoxVersion: string,
+): Promise<LocalHelperCookie> {
+  const cookie = { ...(await readLocalHelperCookie(source)), detoxVersion };
   await writeFile(source.cookiePath, JSON.stringify(cookie, null, 2), { mode: 0o600 });
   return cookie;
 }

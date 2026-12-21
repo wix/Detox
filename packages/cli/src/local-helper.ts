@@ -1,7 +1,8 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { closeSync, existsSync, openSync, readFileSync } from 'node:fs';
-import { chmod, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import type { IncomingMessage } from 'node:http';
 import { cpus, homedir, totalmem } from 'node:os';
 import path from 'node:path';
 
@@ -15,25 +16,44 @@ import { UsageError } from './errors';
 const HELPER_ROOT_ENV = 'DETOX_LOCAL_HELPER_ROOT';
 const HELPER_TOKEN_ENV = 'DETOX_LOCAL_HELPER_TOKEN';
 const GB_PER_SIMULATOR_ENV = 'DETOX_LOCAL_HELPER_GB_PER_SIMULATOR';
+export const DRAIN_TIMEOUT_ENV = 'DETOX_LOCAL_HELPER_DRAIN_TIMEOUT';
 const DEFAULT_GB_PER_SIMULATOR = 2.5;
 /** Memory left to the system, the IDE and the test runner, in GB. */
 const RESERVED_GB = 4;
 const GB = 1024 ** 3;
 const COOKIE_FILE = 'server.json';
 const LOCK_FILE = 'server.lock';
+const LOCK_OWNER_FILE = 'owner.json';
 const ADMIN_STATUS_PATH = '/v1/local-helper/status';
 const ADMIN_RETIRE_PATH = '/v1/local-helper/retire';
-const LOCK_TIMEOUT_MS = 10_000;
+/** How long `detox test` waits for another process that holds the helper lock. */
+const LOCK_TIMEOUT_MS = 120_000;
+/** A lock whose holder stopped refreshing it this long ago is stale. */
 const LOCK_STALE_MS = 30_000;
+const LOCK_HEARTBEAT_MS = 5_000;
 const POLL_MS = 50;
-const PROBE_TIMEOUT_MS = 2_000;
-const ADMIN_TIMEOUT_MS = 2_000;
+/** Per-attempt deadlines of the admin status call: a loaded Mac answers late, not never. */
+const STATUS_TIMEOUTS_MS = [2_000, 5_000, 10_000];
+/** Per-attempt deadlines of the WebSocket `serverInfo` probe. */
+const PROBE_TIMEOUTS_MS = [2_000, 5_000];
+const RETRY_PAUSE_MS = 250;
+const RETIRE_TIMEOUT_MS = 5_000;
+/** Retire attempts that may meet a 409 for a connection that is closing. */
+const RETIRE_ATTEMPTS = 4;
 const SPAWN_TIMEOUT_MS = 15_000;
-const STOP_TIMEOUT_MS = 5_000;
+/** How long a retired helper gets to close on its own before SIGTERM. */
+const RETIRE_EXIT_MS = 10_000;
+const TERM_EXIT_MS = 10_000;
+const KILL_EXIT_MS = 5_000;
+/** How long `detox test` waits for the sessions of a helper it must replace. Covers the server's keepalive window, which ends the session of a killed client. */
+const DEFAULT_DRAIN_TIMEOUT_MS = 240_000;
+const DRAIN_POLL_MS = 2_000;
+/** A cookie pid whose process started this much later than the cookie belongs to another process. */
+const PID_REUSE_TOLERANCE_MS = 5_000;
 /** `detox server`'s own `--max-pool` default: what a helper spawned without the flag runs with. */
 const DEFAULT_HELPER_POOL = 4;
 
-interface LocalHelperCookie {
+export interface LocalHelperCookie {
   kind: 'detox-local-helper';
   pid: number;
   url: string;
@@ -47,16 +67,25 @@ interface LocalHelperCookie {
   startedAt: string;
 }
 
-interface HelperStatus {
-  kind: 'detox-local-helper';
-  activeSessions: number;
-  holders: unknown[];
+export interface HelperHolder {
+  id?: string;
+  connectedAt?: string;
+  remoteAddress?: string;
 }
 
-interface ServerInfoProbe {
+export interface HelperStatus {
+  kind: 'detox-local-helper';
+  activeSessions: number;
+  holders: HelperHolder[];
+}
+
+export interface ServerInfoProbe {
   protocol: number;
   server: string;
 }
+
+/** The helper's answer to a retire request: it closes, or it has sessions (HTTP 409). */
+export type RetireAnswer = { kind: 'retired' } | { kind: 'busy'; activeSessions: number };
 
 interface HelperPaths {
   root: string;
@@ -70,6 +99,32 @@ interface HelperPackageJson {
 
 interface NodeError {
   code?: unknown;
+}
+
+/** An HTTP answer from the helper port that is not the expected one: definitive, so never retried. */
+export class HelperHttpError extends Error {
+  constructor(readonly status: number) {
+    super(`HTTP ${String(status)}`);
+    this.name = 'HelperHttpError';
+  }
+}
+
+/**
+ * Everything the helper lifecycle does to the outside world. The defaults
+ * talk to the real helper; tests replace them.
+ */
+export interface HelperDeps {
+  fetchStatus: (cookie: LocalHelperCookie, timeoutMs: number, signal: AbortSignal | undefined) => Promise<HelperStatus>;
+  postRetire: (cookie: LocalHelperCookie, timeoutMs: number, signal: AbortSignal | undefined) => Promise<RetireAnswer>;
+  probe: (url: string, timeoutMs: number, signal: AbortSignal | undefined) => Promise<ServerInfoProbe>;
+  isPidAlive: (pid: number) => boolean;
+  kill: (pid: number, signal: NodeJS.Signals) => void;
+  /** When the process started, in ms since the epoch; `undefined` when unknown. */
+  processStartedAt: (pid: number) => number | undefined;
+  spawn: (cookiePath: string, maxPool: number, signal: AbortSignal | undefined) => Promise<LocalHelperCookie>;
+  detoxVersion: () => string;
+  sleep: (ms: number, signal: AbortSignal | undefined) => Promise<void>;
+  now: () => number;
 }
 
 /**
@@ -96,6 +151,17 @@ export function machineHelperPool(env: Readonly<Record<string, string | undefine
   return helperPoolFor(performanceCores > 0 ? performanceCores : cpus().length, totalmem(), gbPerSimulator);
 }
 
+/** `DETOX_LOCAL_HELPER_DRAIN_TIMEOUT` in ms: seconds, `0` to fail at once, default 240. */
+export function drainTimeoutFrom(env: Readonly<Record<string, string | undefined>>): number {
+  const raw = env[DRAIN_TIMEOUT_ENV];
+  if (raw === undefined || raw === '') return DEFAULT_DRAIN_TIMEOUT_MS;
+  const seconds = Number(raw);
+  if (!Number.isFinite(seconds) || seconds < 0) {
+    throw new UsageError(`${DRAIN_TIMEOUT_ENV} must be a number of seconds, 0 or more — got ${JSON.stringify(raw)}`);
+  }
+  return seconds * 1000;
+}
+
 export interface LocalHelperRequest {
   /** The pool this run needs; `undefined` accepts any running helper. */
   maxPool?: number;
@@ -107,89 +173,279 @@ export interface LocalHelperLease {
   url: string;
   /** The pool of the helper this run uses. */
   maxPool: number;
-  /** Set when a running helper does not fit the request and is used as is. */
+  /** Set when a running helper has a smaller pool than asked and is used as is. */
   warning?: string;
+  /** Set when a running helper was replaced: what it was and why. */
+  notice?: string;
+}
+
+export interface EnsureLocalHelperOptions {
+  signal?: AbortSignal;
+  /** Called once when the run starts to wait for the sessions of a helper it must replace. */
+  onWait?: (message: string) => void;
+  /** Default: `DETOX_LOCAL_HELPER_DRAIN_TIMEOUT`. */
+  drainTimeoutMs?: number;
+  deps?: Partial<HelperDeps>;
+}
+
+export interface RestartLocalHelperOptions {
+  signal?: AbortSignal;
+  deps?: Partial<HelperDeps>;
 }
 
 export interface HelperIdentity {
+  /** The helper's wire protocol; `undefined` in a request: this CLI's. */
+  protocol?: number;
   /** The helper's pool (`undefined`: the server default); in a request, `undefined` accepts any pool. */
   maxPool?: number;
   detoxVersion?: string;
 }
 
 export interface HelperDecision {
-  action: 'attach' | 'restart' | 'warn';
-  /** Why the running helper does not fit; set unless `attach`. */
+  /** `replace` names why the running helper does not fit this run. */
+  action: 'attach' | 'replace';
+  /** `protocol` and `version`: the run cannot use the helper. `pool`: the run can, with fewer workers. */
+  mismatch?: 'protocol' | 'version' | 'pool';
   reason?: string;
 }
 
 /**
- * Whether a running, protocol-compatible helper serves this run. A helper
- * from another Detox version, or with a smaller pool than the run asks for,
- * is restarted when it has no active sessions (`activeSessions === 0`), and
- * kept with a warning otherwise.
+ * Whether a running helper serves this run. A helper that speaks another
+ * protocol, runs another Detox version, or has a smaller pool than the run
+ * asks for is replaced.
  */
-export function decideHelper(
-  running: HelperIdentity,
-  wanted: HelperIdentity,
-  activeSessions: number | undefined,
-): HelperDecision {
-  let reason: string | undefined;
-  if (running.detoxVersion !== wanted.detoxVersion) {
-    reason = `it runs Detox ${running.detoxVersion ?? '(version not recorded)'}, this CLI is ${wanted.detoxVersion}`;
-  } else if (wanted.maxPool !== undefined && (running.maxPool ?? DEFAULT_HELPER_POOL) < wanted.maxPool) {
-    reason = `its pool is ${String(running.maxPool ?? DEFAULT_HELPER_POOL)}, this run asks for ${String(wanted.maxPool)}`;
+export function decideHelper(running: HelperIdentity, wanted: HelperIdentity): HelperDecision {
+  const protocol = wanted.protocol ?? PROTOCOL_VERSION;
+  if (running.protocol !== undefined && running.protocol !== protocol) {
+    return {
+      action: 'replace',
+      mismatch: 'protocol',
+      reason: `it speaks protocol ${String(running.protocol)}, this CLI speaks ${String(protocol)}`,
+    };
   }
-  if (reason === undefined) return { action: 'attach' };
-  return { action: activeSessions === 0 ? 'restart' : 'warn', reason };
+  if (running.detoxVersion !== wanted.detoxVersion) {
+    return {
+      action: 'replace',
+      mismatch: 'version',
+      reason: `it runs Detox ${running.detoxVersion ?? '(version not recorded)'}, this CLI is ${String(wanted.detoxVersion)}`,
+    };
+  }
+  const pool = running.maxPool ?? DEFAULT_HELPER_POOL;
+  if (wanted.maxPool !== undefined && pool < wanted.maxPool) {
+    return {
+      action: 'replace',
+      mismatch: 'pool',
+      reason: `its pool is ${String(pool)}, this run asks for ${String(wanted.maxPool)}`,
+    };
+  }
+  return { action: 'attach' };
 }
 
-export async function ensureLocalHelper(request: LocalHelperRequest, signal?: AbortSignal): Promise<LocalHelperLease> {
-  return withHelperLock(signal, async (paths) => {
-    const existing = await readCookie(paths.cookiePath);
-    if (existing !== undefined && isPidAlive(existing.pid)) {
-      const status = await fetchHelperStatus(existing, signal).catch(() => undefined);
-      const info = await probeServerInfo(existing.url, signal).catch(() => undefined);
-      if (info !== undefined) {
-        if (info.protocol === PROTOCOL_VERSION) {
-          const lease = { url: existing.url, maxPool: existing.maxPool ?? DEFAULT_HELPER_POOL };
-          const decision = decideHelper(
-            existing,
-            { maxPool: request.maxPool, detoxVersion: detoxVersion() },
-            status?.activeSessions,
-          );
-          if (decision.action === 'attach') return lease;
-          const retired =
-            decision.action === 'restart' && (await postHelperRetire(existing, signal).catch(() => false));
-          if (!retired) {
-            return {
-              ...lease,
-              warning:
-                `using the local helper at ${existing.url} as is: ${String(decision.reason)}, and ` +
-                (status === undefined || status.activeSessions === 0
-                  ? 'it could not be restarted. '
-                  : `it has ${String(status.activeSessions)} active session(s). `) +
-                'Run `detox server --restart` when it is idle.',
-            };
-          }
-          await waitForPidExit(existing.pid, signal);
-        } else {
-          await retireIncompatibleHelper(existing, info, status, signal);
+interface LeaseStep {
+  kind: 'lease';
+  lease: LocalHelperLease;
+}
+
+interface BusyStep {
+  kind: 'busy';
+  url: string;
+  reason: string;
+  status: HelperStatus;
+}
+
+type HelperStep = LeaseStep | BusyStep;
+
+interface HelperContext {
+  deps: HelperDeps;
+  signal: AbortSignal | undefined;
+}
+
+type StatusResult = { ok: true; status: HelperStatus } | { ok: false; reason: string };
+
+type ProbeResult = { ok: true; info: ServerInfoProbe } | { ok: false; reason: string };
+
+/**
+ * Attach to the running helper, replace it, or spawn one. A helper of
+ * another protocol or Detox version is never used: when it has sessions,
+ * the run waits up to the drain timeout for them to end, then fails.
+ */
+export async function ensureLocalHelper(
+  request: LocalHelperRequest,
+  options: EnsureLocalHelperOptions = {},
+): Promise<LocalHelperLease> {
+  const ctx: HelperContext = { deps: { ...defaultHelperDeps, ...options.deps }, signal: options.signal };
+  const drainMs = options.drainTimeoutMs ?? drainTimeoutFrom(process.env);
+  const deadline = ctx.deps.now() + drainMs;
+  let announced = false;
+  for (;;) {
+    const step = await withHelperLock(ctx, (paths) => attachOrReplace(paths, request, ctx));
+    if (step.kind === 'lease') return step.lease;
+    if (ctx.deps.now() >= deadline) {
+      throw new UsageError(
+        `detox test: the local helper at ${step.url} cannot serve this run: ${step.reason}, and it ` +
+          `${drainMs > 0 ? 'still ' : ''}has ${describeSessions(step.status)}` +
+          (drainMs > 0 ? ` after ${formatSeconds(drainMs)}` : '') +
+          '. Let those runs end, or run `detox server --restart` to replace it now (this ends them). ' +
+          `${DRAIN_TIMEOUT_ENV} sets how many seconds \`detox test\` waits.`,
+      );
+    }
+    if (!announced) {
+      announced = true;
+      options.onWait?.(
+        `the local helper at ${step.url} cannot serve this run: ${step.reason}, and it has ` +
+          `${describeSessions(step.status)}. Waiting up to ${formatSeconds(drainMs)} for them to end.`,
+      );
+    }
+    await ctx.deps.sleep(DRAIN_POLL_MS, ctx.signal);
+  }
+}
+
+async function attachOrReplace(
+  paths: HelperPaths,
+  request: LocalHelperRequest,
+  ctx: HelperContext,
+): Promise<HelperStep> {
+  const spawnFresh = async (notice?: string): Promise<HelperStep> => {
+    await removeCookie(paths.cookiePath);
+    const pool = request.maxPool ?? request.spawnPool;
+    const fresh = await ctx.deps.spawn(paths.cookiePath, pool, ctx.signal);
+    return { kind: 'lease', lease: { url: fresh.url, maxPool: pool, ...(notice === undefined ? {} : { notice }) } };
+  };
+
+  const existing = await readCookie(paths.cookiePath);
+  if (existing === undefined || !ctx.deps.isPidAlive(existing.pid)) return spawnFresh();
+
+  const lease: LocalHelperLease = { url: existing.url, maxPool: existing.maxPool ?? DEFAULT_HELPER_POOL };
+  const wanted: HelperIdentity = { maxPool: request.maxPool, detoxVersion: ctx.deps.detoxVersion() };
+  const status = await statusWithRetry(existing, ctx);
+
+  if (!status.ok) {
+    // No proof that the pid is the helper this CLI's cookie names: it is
+    // never stopped. The WebSocket door tells whether a helper serves there.
+    const probe = await probeWithRetry(existing.url, ctx);
+    if (probe.ok) {
+      const decision = decideHelper({ ...existing, protocol: probe.info.protocol }, wanted);
+      if (decision.action === 'attach') return { kind: 'lease', lease };
+      if (decision.mismatch === 'pool') {
+        return {
+          kind: 'lease',
+          lease: {
+            ...lease,
+            warning:
+              `using the local helper at ${existing.url} as is: ${String(decision.reason)}, and its admin status ` +
+              `${status.reason}. Run \`detox server --restart\` when it is idle.`,
+          },
+        };
+      }
+      throw new UsageError(
+        `detox test: the local helper at ${existing.url} cannot serve this run: ${String(decision.reason)}. ` +
+          `It cannot be replaced: its admin status ${status.reason}, and \`detox test\` stops only a helper ` +
+          `that proves it is the one this user started. Run \`detox server --restart\` when it is idle.`,
+      );
+    }
+    if (!ctx.deps.isPidAlive(existing.pid) || isPidReused(existing, ctx.deps)) return spawnFresh();
+    throw new UsageError(
+      `detox test: local helper pid ${String(existing.pid)} is still alive, but ${existing.url} does not answer ` +
+        `(${probe.reason}) and its admin status ${status.reason}. ` +
+        `Not starting a second helper; run \`detox server --restart\` when it is safe.`,
+    );
+  }
+
+  // The status answered with the cookie's token: the cookie is this
+  // user's helper, and its protocol, version and pool are the helper's.
+  const decision = decideHelper(existing, wanted);
+  if (decision.action === 'attach') return { kind: 'lease', lease };
+  const reason = String(decision.reason);
+  const busy = (current: HelperStatus): HelperStep =>
+    decision.mismatch === 'pool'
+      ? {
+          kind: 'lease',
+          lease: {
+            ...lease,
+            warning:
+              `using the local helper at ${existing.url} as is: ${reason}, and it has ${describeSessions(current)}. ` +
+              'Run `detox server --restart` when it is idle.',
+          },
         }
-      } else if (status !== undefined) {
-        await retireUnreachableOwnedHelper(existing, status, signal);
-      } else {
+      : { kind: 'busy', url: existing.url, reason, status: current };
+
+  if (status.status.activeSessions > 0) return busy(status.status);
+  const replaced = await retireOwnedHelper(existing, ctx);
+  if (replaced !== undefined) return busy(replaced);
+  return spawnFresh(`replaced the local helper at ${existing.url}: ${reason}`);
+}
+
+/**
+ * Stops a helper whose status answered with the cookie's token and showed
+ * no sessions. Polite first: `retire` (the helper closes itself). A 409 is
+ * re-checked, because a connection that is closing still counts. When the
+ * retire call fails, a fresh status with no sessions allows SIGTERM, then
+ * SIGKILL. Returns the status when the helper has sessions after all.
+ */
+async function retireOwnedHelper(cookie: LocalHelperCookie, ctx: HelperContext): Promise<HelperStatus | undefined> {
+  let failure = '';
+  for (let attempt = 1; attempt <= RETIRE_ATTEMPTS; attempt++) {
+    let answer: RetireAnswer;
+    try {
+      answer = await ctx.deps.postRetire(cookie, RETIRE_TIMEOUT_MS, ctx.signal);
+    } catch (err) {
+      ctx.signal?.throwIfAborted();
+      failure = describeFailure(err);
+      break;
+    }
+    if (answer.kind === 'retired') {
+      await stopProcess(cookie.pid, ctx, { selfExitMs: RETIRE_EXIT_MS });
+      return undefined;
+    }
+    const recheck = await statusWithRetry(cookie, ctx);
+    if (recheck.ok && recheck.status.activeSessions > 0) return recheck.status;
+    if (attempt === RETIRE_ATTEMPTS) {
+      return recheck.ok
+        ? { ...recheck.status, activeSessions: Math.max(1, answer.activeSessions) }
+        : { kind: 'detox-local-helper', activeSessions: Math.max(1, answer.activeSessions), holders: [] };
+    }
+    await ctx.deps.sleep(RETRY_PAUSE_MS * attempt, ctx.signal);
+  }
+
+  const recheck = await statusWithRetry(cookie, ctx);
+  if (!recheck.ok) {
+    // A retire that timed out may still have reached the helper, which then
+    // closes its port and exits.
+    if (await waitForPidExit(cookie.pid, RETIRE_EXIT_MS, ctx)) return undefined;
+    throw new UsageError(
+      `detox test: the local helper at ${cookie.url} could not be retired (${failure}), and its admin status ` +
+        `${recheck.reason}. It is left running; run \`detox server --restart\` when it is idle.`,
+    );
+  }
+  if (recheck.status.activeSessions > 0) return recheck.status;
+  await stopProcess(cookie.pid, ctx, { selfExitMs: 0 });
+  return undefined;
+}
+
+export async function restartLocalHelper(
+  maxPool: number,
+  options: RestartLocalHelperOptions = {},
+): Promise<{ url: string; replacedActiveSessions: number }> {
+  const ctx: HelperContext = { deps: { ...defaultHelperDeps, ...options.deps }, signal: options.signal };
+  return withHelperLock(ctx, async (paths) => {
+    let replacedActiveSessions = 0;
+    const existing = await readCookie(paths.cookiePath);
+    if (existing !== undefined && ctx.deps.isPidAlive(existing.pid)) {
+      const status = await statusWithRetry(existing, ctx);
+      if (status.ok) {
+        replacedActiveSessions = status.status.activeSessions;
+        await stopProcess(existing.pid, ctx, { selfExitMs: 0 });
+      } else if (!isPidReused(existing, ctx.deps)) {
         throw new UsageError(
-          `detox test: local helper pid ${String(existing.pid)} is still alive, but ${existing.url} ` +
-            'does not answer and its helper admin status could not be verified. ' +
-            'Not starting a second default server; run `detox server --restart` when it is safe.',
+          `detox server --restart: helper cookie names live pid ${String(existing.pid)}, but helper admin ` +
+            `status could not be verified (${status.reason}). ` +
+            'Refusing to kill an unproven process or start a second helper.',
         );
       }
     }
-
-    const pool = request.maxPool ?? request.spawnPool;
-    const fresh = await spawnHelper(paths.cookiePath, pool, signal);
-    return { url: fresh.url, maxPool: pool };
+    await removeCookie(paths.cookiePath);
+    const fresh = await ctx.deps.spawn(paths.cookiePath, maxPool, ctx.signal);
+    return { url: fresh.url, replacedActiveSessions };
   });
 }
 
@@ -210,26 +466,114 @@ export async function readLocalHelperAddress(): Promise<LocalHelperAddress | und
   return { url: existing.url };
 }
 
-export async function restartLocalHelper(maxPool: number, signal?: AbortSignal): Promise<{ url: string; replacedActiveSessions: number }> {
-  return withHelperLock(signal, async (paths) => {
-    let replacedActiveSessions = 0;
-    const existing = await readCookie(paths.cookiePath);
-    if (existing !== undefined && isPidAlive(existing.pid)) {
-      const status = await fetchHelperStatus(existing, signal).catch(() => undefined);
-      if (status === undefined) {
-        throw new UsageError(
-          `detox server --restart: helper cookie names live pid ${String(existing.pid)}, but helper admin ` +
-            'status could not be verified. Refusing to kill an unproven process or start a second helper.',
-        );
-      }
-      replacedActiveSessions = status.activeSessions;
-      process.kill(existing.pid, 'SIGTERM');
-      await waitForPidExit(existing.pid, signal);
+async function statusWithRetry(cookie: LocalHelperCookie, ctx: HelperContext): Promise<StatusResult> {
+  let last = '';
+  for (const [index, timeoutMs] of STATUS_TIMEOUTS_MS.entries()) {
+    try {
+      return { ok: true, status: await ctx.deps.fetchStatus(cookie, timeoutMs, ctx.signal) };
+    } catch (err) {
+      ctx.signal?.throwIfAborted();
+      if (err instanceof HelperHttpError) return { ok: false, reason: `answered ${err.message}` };
+      last = describeFailure(err);
+      if (index < STATUS_TIMEOUTS_MS.length - 1) await ctx.deps.sleep(RETRY_PAUSE_MS, ctx.signal);
     }
-    await removeCookie(paths.cookiePath);
-    const fresh = await spawnHelper(paths.cookiePath, maxPool, signal);
-    return { url: fresh.url, replacedActiveSessions };
+  }
+  return { ok: false, reason: `did not answer in ${String(STATUS_TIMEOUTS_MS.length)} attempts (last: ${last})` };
+}
+
+async function probeWithRetry(url: string, ctx: HelperContext): Promise<ProbeResult> {
+  let last = '';
+  for (const [index, timeoutMs] of PROBE_TIMEOUTS_MS.entries()) {
+    try {
+      return { ok: true, info: await ctx.deps.probe(url, timeoutMs, ctx.signal) };
+    } catch (err) {
+      ctx.signal?.throwIfAborted();
+      last = describeFailure(err);
+      if (index < PROBE_TIMEOUTS_MS.length - 1) await ctx.deps.sleep(RETRY_PAUSE_MS, ctx.signal);
+    }
+  }
+  return { ok: false, reason: last };
+}
+
+interface StopOptions {
+  /** How long the process gets to exit on its own before SIGTERM. */
+  selfExitMs: number;
+}
+
+/** Stops a process proven to be this user's helper: its own exit, then SIGTERM, then SIGKILL. */
+async function stopProcess(pid: number, ctx: HelperContext, options: StopOptions): Promise<void> {
+  if (await waitForPidExit(pid, options.selfExitMs, ctx)) return;
+  signalPid(pid, 'SIGTERM', ctx.deps);
+  if (await waitForPidExit(pid, TERM_EXIT_MS, ctx)) return;
+  signalPid(pid, 'SIGKILL', ctx.deps);
+  if (await waitForPidExit(pid, KILL_EXIT_MS, ctx)) return;
+  throw new UsageError(`detox local helper: helper pid ${String(pid)} did not exit after SIGKILL`);
+}
+
+function signalPid(pid: number, sig: NodeJS.Signals, deps: HelperDeps): void {
+  try {
+    deps.kill(pid, sig);
+  } catch (err) {
+    if (!isCode(err, 'ESRCH')) throw err;
+  }
+}
+
+async function waitForPidExit(pid: number, timeoutMs: number, ctx: HelperContext): Promise<boolean> {
+  const deadline = ctx.deps.now() + timeoutMs;
+  for (;;) {
+    if (!ctx.deps.isPidAlive(pid)) return true;
+    if (ctx.deps.now() >= deadline) return false;
+    await ctx.deps.sleep(POLL_MS, ctx.signal);
+  }
+}
+
+/** The cookie's pid runs a process that started after the cookie was written: a reused pid, not the helper. */
+function isPidReused(cookie: LocalHelperCookie, deps: HelperDeps): boolean {
+  const startedAt = deps.processStartedAt(cookie.pid);
+  const written = Date.parse(cookie.startedAt);
+  return startedAt !== undefined && Number.isFinite(written) && startedAt > written + PID_REUSE_TOLERANCE_MS;
+}
+
+/** `ps -o etime=` (`[[dd-]hh:]mm:ss`) in seconds; `undefined` when it does not parse. */
+export function parseElapsedSeconds(text: string): number | undefined {
+  const match = /^\s*(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+)\s*$/.exec(text);
+  if (match === null) return undefined;
+  const [, days, hours, minutes, seconds] = match;
+  return ((Number(days ?? 0) * 24 + Number(hours ?? 0)) * 60 + Number(minutes)) * 60 + Number(seconds);
+}
+
+function processStartedAt(pid: number): number | undefined {
+  const ps = spawnSync('ps', ['-o', 'etime=', '-p', String(pid)], {
+    encoding: 'utf8',
+    env: { ...process.env, LC_ALL: 'C' },
   });
+  if (ps.status !== 0 || typeof ps.stdout !== 'string') return undefined;
+  const elapsed = parseElapsedSeconds(ps.stdout);
+  return elapsed === undefined ? undefined : Date.now() - elapsed * 1000;
+}
+
+function describeSessions(status: HelperStatus): string {
+  const since = status.holders
+    .map((holder) => holder.connectedAt)
+    .filter((at): at is string => typeof at === 'string');
+  return (
+    `${String(status.activeSessions)} active session(s)` + (since.length > 0 ? ` (connected at ${since.join(', ')})` : '')
+  );
+}
+
+function formatSeconds(ms: number): string {
+  return `${String(Math.round(ms / 1000))} s`;
+}
+
+/** The concrete reason of a failed call: a timeout, an HTTP status, or the socket error code. */
+export function describeFailure(err: unknown): string {
+  if (!(err instanceof Error)) return String(err);
+  const { cause } = err;
+  if (typeof cause === 'object' && cause !== null && typeof (cause as NodeError).code === 'string') {
+    return `${err.message}: ${String((cause as NodeError).code)}`;
+  }
+  if (typeof (err as NodeError).code === 'string') return `${err.message} (${String((err as NodeError).code)})`;
+  return err.message;
 }
 
 function helperRoot(): string {
@@ -245,15 +589,17 @@ function helperPaths(): HelperPaths {
   };
 }
 
-async function withHelperLock<T>(
-  signal: AbortSignal | undefined,
-  fn: (paths: HelperPaths) => Promise<T>,
-): Promise<T> {
+/**
+ * The per-user helper lock: a directory with the holder's pid inside. The
+ * holder refreshes its mtime while it works, so only a dead holder's lock,
+ * or one nobody refreshed for `LOCK_STALE_MS`, is taken over.
+ */
+async function withHelperLock<T>(ctx: HelperContext, fn: (paths: HelperPaths) => Promise<T>): Promise<T> {
   const paths = helperPaths();
   await mkdir(paths.root, { recursive: true, mode: 0o700 });
   const deadline = Date.now() + LOCK_TIMEOUT_MS;
   for (;;) {
-    signal?.throwIfAborted();
+    ctx.signal?.throwIfAborted();
     try {
       await mkdir(paths.lockPath, { mode: 0o700 });
       break;
@@ -261,23 +607,50 @@ async function withHelperLock<T>(
       if (!isCode(err, 'EEXIST')) throw err;
       await removeStaleLock(paths.lockPath);
       if (Date.now() >= deadline) {
-        throw new UsageError(`detox local helper: timed out waiting for ${paths.lockPath}`);
+        const owner = await readLockOwner(paths.lockPath);
+        throw new UsageError(
+          `detox local helper: timed out after ${formatSeconds(LOCK_TIMEOUT_MS)} waiting for ${paths.lockPath}` +
+            (owner === undefined ? '' : ` (held by pid ${String(owner)})`),
+        );
       }
-      await sleep(POLL_MS, signal);
+      await sleep(POLL_MS, ctx.signal);
     }
   }
 
+  const heartbeat = setInterval(() => {
+    const now = new Date();
+    void utimes(paths.lockPath, now, now).catch(() => undefined);
+  }, LOCK_HEARTBEAT_MS);
+  heartbeat.unref();
   try {
+    await writeFile(path.join(paths.lockPath, LOCK_OWNER_FILE), JSON.stringify({ pid: process.pid }), { mode: 0o600 });
     return await fn(paths);
   } finally {
+    clearInterval(heartbeat);
     await rm(paths.lockPath, { recursive: true, force: true });
+  }
+}
+
+async function readLockOwner(lockPath: string): Promise<number | undefined> {
+  try {
+    const parsed: unknown = JSON.parse(await readFile(path.join(lockPath, LOCK_OWNER_FILE), 'utf8'));
+    const pid = typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>).pid : undefined;
+    return typeof pid === 'number' && Number.isInteger(pid) && pid > 0 ? pid : undefined;
+  } catch {
+    return undefined;
   }
 }
 
 async function removeStaleLock(lockPath: string): Promise<void> {
   try {
+    const owner = await readLockOwner(lockPath);
     const ageMs = Date.now() - (await stat(lockPath)).mtimeMs;
-    if (ageMs > LOCK_STALE_MS) await rm(lockPath, { recursive: true, force: true });
+    const stale = (owner !== undefined && !isPidAlive(owner)) || ageMs > LOCK_STALE_MS;
+    // Re-read right before removal: another waiter may have taken the lock
+    // over in between, and its fresh lock is not stale.
+    if (stale && (await readLockOwner(lockPath)) === owner) {
+      await rm(lockPath, { recursive: true, force: true });
+    }
   } catch (err) {
     if (!isCode(err, 'ENOENT')) throw err;
   }
@@ -327,59 +700,8 @@ function isCookie(value: unknown): value is LocalHelperCookie {
   );
 }
 
-async function retireUnreachableOwnedHelper(
-  cookie: LocalHelperCookie,
-  status: HelperStatus,
-  signal: AbortSignal | undefined,
-): Promise<void> {
-  if (status.activeSessions > 0) {
-    throw new UsageError(
-      `detox test: local helper pid ${String(cookie.pid)} is alive but ${cookie.url} does not answer, ` +
-        `and the helper reports ${String(status.activeSessions)} active session(s). ` +
-        'Not starting a second default server; run `detox server --restart` when it is safe.',
-    );
-  }
-  const retired = await postHelperRetire(cookie, signal).catch(() => false);
-  if (!retired) {
-    throw new UsageError(
-      `detox test: local helper pid ${String(cookie.pid)} is alive but ${cookie.url} does not answer, ` +
-        'and it could not be retired. Not starting a second default server.',
-    );
-  }
-  await waitForPidExit(cookie.pid, signal);
-}
-
-async function retireIncompatibleHelper(
-  cookie: LocalHelperCookie,
-  info: ServerInfoProbe,
-  status: HelperStatus | undefined,
-  signal: AbortSignal | undefined,
-): Promise<void> {
-  if (status === undefined) {
-    throw new UsageError(
-      `detox test: local helper at ${cookie.url} speaks protocol ${String(info.protocol)} ` +
-        `but this CLI speaks ${String(PROTOCOL_VERSION)}; restart your detox server helper`,
-    );
-  }
-  if (status.activeSessions > 0) {
-    throw new UsageError(
-      `detox test: local helper at ${cookie.url} speaks protocol ${String(info.protocol)} ` +
-        `but this CLI speaks ${String(PROTOCOL_VERSION)} and the helper is busy ` +
-        `(${String(status.activeSessions)} active session(s)); run \`detox server --restart\` when it is safe`,
-    );
-  }
-  const retired = await postHelperRetire(cookie, signal).catch(() => false);
-  if (!retired) {
-    throw new UsageError(
-      `detox test: local helper at ${cookie.url} speaks protocol ${String(info.protocol)} ` +
-        `but this CLI speaks ${String(PROTOCOL_VERSION)} and it could not be retired`,
-    );
-  }
-  await waitForPidExit(cookie.pid, signal);
-}
-
-async function probeServerInfo(url: string, signal: AbortSignal | undefined): Promise<ServerInfoProbe> {
-  return withTimeout(PROBE_TIMEOUT_MS, signal, async (combined) => {
+async function probeServerInfo(url: string, timeoutMs: number, signal: AbortSignal | undefined): Promise<ServerInfoProbe> {
+  return withTimeout(timeoutMs, signal, async (combined) => {
     const socket = new WebSocket(url);
     return new Promise<ServerInfoProbe>((resolve, reject) => {
       const cleanup = (): void => {
@@ -400,11 +722,13 @@ async function probeServerInfo(url: string, signal: AbortSignal | undefined): Pr
           if (err) reject(err);
           else resolve(value as ServerInfoProbe);
         };
+        // The server counts this connection as a session until the close
+        // lands: settle after it, so a following status sees it gone.
         if (socket.readyState === WebSocket.CLOSED) {
           settle();
         } else {
           socket.once('close', settle);
-          setTimeout(settle, 50);
+          setTimeout(settle, PROBE_CLOSE_MS).unref();
         }
       };
       const onMessage = (data: Buffer | string): void => {
@@ -423,9 +747,10 @@ async function probeServerInfo(url: string, signal: AbortSignal | undefined): Pr
         finish(undefined, params);
       };
       const onError = (err: Error): void => finish(err);
-      const onUnexpectedResponse = (): void => finish(new Error('unexpected HTTP response'));
+      const onUnexpectedResponse = (_req: unknown, res: IncomingMessage): void =>
+        finish(new Error(`unexpected HTTP response ${String(res.statusCode)}`));
       const onClose = (): void => finish(new Error('closed before serverInfo'));
-      const onAbort = (): void => finish(new Error('aborted'));
+      const onAbort = (): void => finish(reasonAsError(combined.reason));
       socket.once('message', onMessage);
       socket.once('error', onError);
       socket.once('unexpected-response', onUnexpectedResponse);
@@ -434,6 +759,8 @@ async function probeServerInfo(url: string, signal: AbortSignal | undefined): Pr
     });
   });
 }
+
+const PROBE_CLOSE_MS = 1_000;
 
 function isServerInfoFrame(value: unknown): value is { method: typeof SERVER_INFO_METHOD; params: ServerInfoNotification } {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
@@ -451,28 +778,43 @@ function isServerInfoFrame(value: unknown): value is { method: typeof SERVER_INF
 
 async function fetchHelperStatus(
   cookie: LocalHelperCookie,
+  timeoutMs: number,
   signal: AbortSignal | undefined,
 ): Promise<HelperStatus> {
-  return withTimeout(ADMIN_TIMEOUT_MS, signal, async (combined) => {
+  return withTimeout(timeoutMs, signal, async (combined) => {
     const response = await fetch(httpUrl(cookie.url, ADMIN_STATUS_PATH), {
       headers: { 'x-detox-local-helper-token': cookie.token },
       signal: combined,
     });
-    if (!response.ok) throw new Error(`helper status failed: ${String(response.status)}`);
+    if (!response.ok) throw new HelperHttpError(response.status);
     const body: unknown = await response.json();
     if (!isHelperStatus(body)) throw new Error('helper status had the wrong shape');
     return body;
   });
 }
 
-async function postHelperRetire(cookie: LocalHelperCookie, signal: AbortSignal | undefined): Promise<boolean> {
-  return withTimeout(ADMIN_TIMEOUT_MS, signal, async (combined) => {
+async function postHelperRetire(
+  cookie: LocalHelperCookie,
+  timeoutMs: number,
+  signal: AbortSignal | undefined,
+): Promise<RetireAnswer> {
+  return withTimeout(timeoutMs, signal, async (combined) => {
     const response = await fetch(httpUrl(cookie.url, ADMIN_RETIRE_PATH), {
       method: 'POST',
       headers: { 'x-detox-local-helper-token': cookie.token },
       signal: combined,
     });
-    return response.ok;
+    if (response.ok) {
+      await response.body?.cancel();
+      return { kind: 'retired' };
+    }
+    if (response.status === 409) {
+      const body: unknown = await response.json().catch(() => undefined);
+      const count =
+        typeof body === 'object' && body !== null ? (body as Record<string, unknown>).activeSessions : undefined;
+      return { kind: 'busy', activeSessions: typeof count === 'number' ? count : 1 };
+    }
+    throw new HelperHttpError(response.status);
   });
 }
 
@@ -647,16 +989,6 @@ async function waitForListening(
   });
 }
 
-async function waitForPidExit(pid: number, signal: AbortSignal | undefined): Promise<void> {
-  const deadline = Date.now() + STOP_TIMEOUT_MS;
-  while (isPidAlive(pid)) {
-    if (Date.now() >= deadline) {
-      throw new UsageError(`detox local helper: helper pid ${String(pid)} did not exit`);
-    }
-    await sleep(POLL_MS, signal);
-  }
-}
-
 function httpUrl(wsUrl: string, pathname: string): string {
   const url = new URL(wsUrl);
   url.protocol = url.protocol === 'wss:' ? 'https:' : 'http:';
@@ -716,3 +1048,19 @@ function reasonAsError(reason: unknown): Error {
   if (reason === undefined || reason === null) return new Error('aborted');
   return new Error('aborted');
 }
+
+/** The helper lifecycle's real I/O. */
+export const defaultHelperDeps: HelperDeps = {
+  fetchStatus: fetchHelperStatus,
+  postRetire: postHelperRetire,
+  probe: probeServerInfo,
+  isPidAlive,
+  kill: (pid, sig) => {
+    process.kill(pid, sig);
+  },
+  processStartedAt,
+  spawn: spawnHelper,
+  detoxVersion,
+  sleep,
+  now: () => Date.now(),
+};
