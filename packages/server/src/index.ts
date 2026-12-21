@@ -110,6 +110,7 @@ export type {
   DriverOpenUrlArgs,
   DriverPermissionsArgs,
   DriverSetLocationArgs,
+  DriverHardwareKeyboardArgs,
   DriverSignalArgs,
   DriverStatusBarArgs,
   DriverTerminateArgs,

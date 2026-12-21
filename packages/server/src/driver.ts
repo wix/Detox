@@ -188,6 +188,8 @@ export interface DeviceLease {
   uninstall?(args: DriverBundleArgs): Promise<void>;
   openUrl?(args: DriverOpenUrlArgs): Promise<void>;
   setLocation?(args: DriverSetLocationArgs): Promise<void>;
+  /** Attaches or detaches the host keyboard; the lease keeps the value across its own reboots. */
+  setHardwareKeyboard?(args: DriverHardwareKeyboardArgs): Promise<void>;
   setStatusBar?(args: DriverStatusBarArgs): Promise<void>;
   resetStatusBar?(args: DriverSignalArgs): Promise<void>;
   setBiometricEnrollment?(args: DriverBiometricEnrollmentArgs): Promise<void>;
@@ -267,6 +269,10 @@ export interface DriverOpenUrlArgs extends DriverSignalArgs {
 export interface DriverSetLocationArgs extends DriverSignalArgs {
   lat: number;
   lon: number;
+}
+
+export interface DriverHardwareKeyboardArgs extends DriverSignalArgs {
+  connected: boolean;
 }
 
 export interface DriverStatusBarArgs extends DriverSignalArgs {

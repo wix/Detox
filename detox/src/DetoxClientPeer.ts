@@ -20,6 +20,7 @@ import type {
   SendToHomeParams,
   OpenURLParams,
   SetLocationParams,
+  SetHardwareKeyboardParams,
   ResetContentAndSettingsParams,
   ClearKeychainParams,
   TakeScreenshotParams,
@@ -121,6 +122,7 @@ export class DetoxClientPeer extends DetoxClientPeerBase implements IDetoxClient
   sendToHome = this._method<SendToHomeParams, void>('sendToHome');
   openURL = this._method<OpenURLParams, void>('openURL');
   setLocation = this._method<SetLocationParams, void>('setLocation');
+  setHardwareKeyboard = this._method<SetHardwareKeyboardParams, void>('setHardwareKeyboard');
   clearKeychain = this._method<ClearKeychainParams, void>('clearKeychain');
   resetContentAndSettings = this._method<ResetContentAndSettingsParams, void>('resetContentAndSettings');
   takeScreenshot = this._method<TakeScreenshotParams, TakeScreenshotResult>('takeScreenshot');

@@ -2,6 +2,7 @@ import type { ExecOpts, ExecResult } from '@detox-remote/server';
 import { DetoxError, DetoxErrorCode, DeviceUnknownStateError } from '@detox-remote/core';
 
 import { resolveIosFrameworkPath } from './framework-cache';
+import { buildHardwareKeyboardHelper } from './hardware-keyboard';
 /** The OS a simulator runs, as `applesimutils --list` reports it. */
 export interface DeviceOsInfo {
   identifier: string;
@@ -161,6 +162,12 @@ export interface InstallAppArgs {
 export interface OpenUrlArgs {
   udid: string;
   url: string;
+  signal?: AbortSignal;
+}
+
+export interface SetHardwareKeyboardArgs {
+  udid: string;
+  connected: boolean;
   signal?: AbortSignal;
 }
 
@@ -538,6 +545,8 @@ export interface SimulatorOpsDeps {
 
 export class SimulatorOps {
   private readonly _exec: (opts: ExecOpts) => Promise<ExecResult>;
+  /** The hardware-keyboard helper, built once per process; a failed build is retried on the next call. */
+  private _hardwareKeyboardHelper: Promise<string> | undefined;
 
   constructor({ exec }: SimulatorOpsDeps) {
     this._exec = exec;
@@ -941,6 +950,26 @@ export class SimulatorOps {
       args: ['location', udid, 'set', `${String(lat)},${String(lon)}`],
       signal,
       retries: 0,
+      timeout: UTILITY_TIMEOUT_MS,
+    });
+  }
+
+  /**
+   * Attaches (`connected`) or detaches the host keyboard, as Simulator.app
+   * does for the device it shows. Takes effect at once on a booted device,
+   * survives an app relaunch, and is lost when the device shuts down.
+   */
+  async setHardwareKeyboard({ udid, connected, signal }: SetHardwareKeyboardArgs): Promise<void> {
+    this._hardwareKeyboardHelper ??= buildHardwareKeyboardHelper(this._exec).catch((err: unknown) => {
+      this._hardwareKeyboardHelper = undefined;
+      throw err;
+    });
+    const helper = await this._hardwareKeyboardHelper;
+    await this._exec({
+      file: helper,
+      args: [udid, connected ? '1' : '0'],
+      signal,
+      retries: 1,
       timeout: UTILITY_TIMEOUT_MS,
     });
   }

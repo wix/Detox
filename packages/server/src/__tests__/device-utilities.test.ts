@@ -27,6 +27,7 @@ import type {
   EraseArgs,
   OpenUrlArgs,
   SetBiometricEnrollmentArgs,
+  SetHardwareKeyboardArgs,
   SetLocationArgs,
   SetStatusBarArgs,
   SimulatorOps,
@@ -204,6 +205,9 @@ function fakeSimulatorOps(overrides: OpsOverrides = {}): FakeOps {
     setLocation: async (args: SetLocationArgs) => {
       record('setLocation')(args, { lat: args.lat, lon: args.lon });
     },
+    setHardwareKeyboard: async (args: SetHardwareKeyboardArgs) => {
+      record('setHardwareKeyboard')(args, args.connected);
+    },
     setStatusBar: async (args: SetStatusBarArgs) => {
       record('setStatusBar')(args, args.overrides);
     },
@@ -259,6 +263,7 @@ const QUICK_UTILITIES = [
   ['uninstallApp', { appId: 'com.example.doomed' }, 'uninstall'],
   ['openURL', { url: 'https://example.com/x' }, 'openUrl'],
   ['setLocation', { lat: 32.0853, lon: 34.7818 }, 'setLocation'],
+  ['setHardwareKeyboard', { connected: true }, 'setHardwareKeyboard'],
   ['setStatusBar', { time: '12:34' }, 'setStatusBar'],
   ['resetStatusBar', {}, 'resetStatusBar'],
   ['setBiometricEnrollment', { enabled: true }, 'setBiometricEnrollment'],
@@ -390,6 +395,8 @@ describe('parameters the server refuses to guess at', () => {
       ['setLocation', { allocationId: id, lat: 'north', lon: 3 }],
       ['setLocation', { allocationId: id, lat: 1, lon: Number.NaN }],
       ['setBiometricEnrollment', { allocationId: id, enabled: 'YES' }],
+      ['setHardwareKeyboard', { allocationId: id, connected: 'YES' }],
+      ['setHardwareKeyboard', { allocationId: id }],
     ] as const;
     for (const [method, params] of bad) {
       await expect(server.utility(method)(params, {})).rejects.toMatchObject({
@@ -577,7 +584,8 @@ describe('resetContentAndSettings — the wipe choreography', () => {
       { progress: (v) => progress.push(v as WireProgress) },
     );
 
-    expect(server.calls.map((c) => c.verb)).toEqual(['shutdown', 'erase', 'boot']);
+    // The erased device boots with the keyboard detached again: a shutdown drops the state.
+    expect(server.calls.map((c) => c.verb)).toEqual(['shutdown', 'erase', 'boot', 'setHardwareKeyboard']);
     // Same udid throughout: the erased device keeps its identity.
     expect(new Set(server.calls.map((c) => c.udid))).toEqual(new Set([allocation.device.udid]));
     // A physical boot happened, so a boot child must be bracketed.

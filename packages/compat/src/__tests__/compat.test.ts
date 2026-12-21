@@ -126,6 +126,7 @@ async function initCompat(overrides: Partial<CompatConfig> = {}): Promise<Fixtur
     'reloadReactNative',
     'openURL',
     'setLocation',
+    'setHardwareKeyboard',
     'setStatusBar',
     'resetStatusBar',
     'setBiometricEnrollment',
@@ -1023,6 +1024,7 @@ describe('app-channel verbs on the current app', () => {
       () => device.uninstallApp('com.x', aborted),
       () => device.openURL({ url: 'https://x.example' }, aborted),
       () => device.setLocation(1, 2, aborted),
+      () => device.setHardwareKeyboard(true, aborted),
       () => device.setStatusBar({ time: '9:41' }, aborted),
       () => device.resetStatusBar(aborted),
       () => device.setBiometricEnrollment(true, aborted),
@@ -1109,6 +1111,8 @@ describe('the device-utility delegations (spec 005 surface, v20 signatures)', ()
     ).rejects.toMatchObject({ code: DetoxErrorCode.DETOX_NOT_IMPLEMENTED });
 
     await device.setLocation(32.0853, 34.7818);
+    await device.setHardwareKeyboard(true);
+    expect(received.at(-1)).toMatchObject({ method: 'setHardwareKeyboard', params: { connected: true } });
     await device.setStatusBar({ time: '9:41' });
     await device.resetStatusBar();
     await device.setBiometricEnrollment(true);
@@ -1139,6 +1143,7 @@ describe('the device-utility delegations (spec 005 surface, v20 signatures)', ()
     ).toEqual([
       'openURL',
       'setLocation',
+      'setHardwareKeyboard',
       'setStatusBar',
       'resetStatusBar',
       'setBiometricEnrollment',

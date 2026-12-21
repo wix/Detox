@@ -307,6 +307,13 @@ function composeDevice(
   const device: ConfigSnapshot['device'] = { type, query };
   for (const [key, value] of Object.entries(deviceConfig)) {
     if (key === 'type' || key === 'device') continue;
+    if (key === 'hardwareKeyboard') {
+      if (typeof value !== 'boolean') {
+        throw configError(configPath, `${keyPath}.hardwareKeyboard`, 'must be a boolean');
+      }
+      device.hardwareKeyboard = value;
+      continue;
+    }
     // @issue DTX-5018: device siblings that aren't the query forward into snapshot.device, warned once each.
     warnings.push(
       `${keyPath}.${key}: had an effect in Detox 20 and has none at alpha (the server owns simulator lifecycle); carried into the snapshot for its heir`,

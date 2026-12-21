@@ -62,6 +62,11 @@ describe('mapSnapshot — the recorded 009 seam', () => {
     expect(mapSnapshot(SNAPSHOT).device).toEqual({ model: 'iPhone 17 Pro', os: '26.0' });
   });
 
+  it('adds the device entry’s hardwareKeyboard to the compat device query', () => {
+    const config = mapSnapshot({ ...SNAPSHOT, device: { ...SNAPSHOT.device, hardwareKeyboard: true } });
+    expect(config.device).toEqual({ model: 'iPhone 17 Pro', os: '26.0', hardwareKeyboard: true });
+  });
+
   it('omits device when the snapshot has no query', () => {
     const config = mapSnapshot({ ...SNAPSHOT, device: undefined } as unknown as ConfigSnapshot);
     expect('device' in config).toBe(false);

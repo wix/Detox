@@ -259,6 +259,17 @@ describe('composeRun — device', () => {
     expect(warnings.some((w) => w.includes('device.bootArgs'))).toBe(true);
   });
 
+  it('device hardwareKeyboard rides into snapshot.device with no warning, and must be a boolean', () => {
+    const config = baseConfig();
+    config.devices = { sim: { type: 'ios.simulator', device: 'iPhone 14', hardwareKeyboard: true } };
+    const { snapshot, warnings } = compose(config);
+    expect(snapshot.device.hardwareKeyboard).toBe(true);
+    expect(warnings.some((w) => w.includes('hardwareKeyboard'))).toBe(false);
+
+    config.devices = { sim: { type: 'ios.simulator', device: 'iPhone 14', hardwareKeyboard: 'yes' } };
+    expect(() => compose(config)).toThrow(/hardwareKeyboard: must be a boolean/);
+  });
+
   it('a configuration with no device refuses before anything app-shaped', () => {
     const config = baseConfig();
     config.configurations = { main: { app: 'example' } };

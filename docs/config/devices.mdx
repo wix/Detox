@@ -46,3 +46,4 @@ To use one simulator, match it by its UDID:
 | -------- | ------- |
 | `type`   | _**Required.** String._ The device type: `ios.simulator`. |
 | `device` | _Optional. Object or string._ The device query. Keys: `type` (the simulator model, e.g. `iPhone 15`), `os` (e.g. `iOS 17.5`), `id` (the simulator UDID). Without it, the server picks any simulator. |
+| `hardwareKeyboard` | _Optional. Boolean, default `false`._ `true` attaches the host keyboard to the simulator, so a focused text field shows no soft keyboard. `false` shows the soft keyboard. Detox sets it after every boot. To change it during a test, see [`device.setHardwareKeyboard()`](../api/device.md#devicesethardwarekeyboardconnected). |

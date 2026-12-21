@@ -149,6 +149,14 @@ export interface SetLocationParams extends DeviceActionParams {
   lon: number;
 }
 
+/**
+ * `connected: true` attaches the host keyboard (the soft keyboard stays
+ * hidden); `false` detaches it (a focused text field shows the soft keyboard).
+ */
+export interface SetHardwareKeyboardParams extends DeviceActionParams {
+  connected: boolean;
+}
+
 export type ResetContentAndSettingsParams = DeviceActionParams;
 
 export type ClearKeychainParams = DeviceActionParams;

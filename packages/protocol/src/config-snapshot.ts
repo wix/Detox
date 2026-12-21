@@ -40,6 +40,8 @@ export interface ConfigSnapshotApp {
 export interface ConfigSnapshotDevice {
   type: string;
   query: ConfigSnapshotQuery;
+  /** The device entry's `hardwareKeyboard`, validated as a boolean; absent when the entry has none. */
+  hardwareKeyboard?: boolean;
   [key: string]: unknown;
 }
 

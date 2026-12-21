@@ -26,6 +26,7 @@ import type {
   DriverBiometricMatchArgs,
   DriverBootArgs,
   DriverBundleArgs,
+  DriverHardwareKeyboardArgs,
   DriverInstallArgs,
   DriverLaunchArgs,
   DriverLaunchResult,
@@ -70,6 +71,8 @@ interface IosDeviceQuery {
   deviceId?: unknown;
   model?: unknown;
   os?: unknown;
+  /** Not a matcher: the host-keyboard state every boot of this allocation gets. */
+  hardwareKeyboard?: unknown;
 }
 
 /** The `{udid, signal}` pair the driver's own per-device helpers take. */
@@ -88,6 +91,7 @@ interface LeaseInit {
   driver: IosSimulatorDriver;
   pool: DevicePool;
   result: AllocateResult;
+  hardwareKeyboard: boolean;
 }
 
 /** The frozen natives' default app-facing port (`DetoxManager.swift:126`, `DetoxServerInfo.kt:8`). */
@@ -198,8 +202,9 @@ export class IosSimulatorDriver implements DeviceDriver, PoolDriver {
    */
   async allocate({ allocationId, device, requestedType, signal, onBootStart, onProgress }: DriverAllocateArgs): Promise<DeviceLease> {
     const query = this.query(device);
+    const hardwareKeyboard = this.hardwareKeyboard(device);
     const result = await this.pool.allocate({ allocationId, query, signal, requestedType, onProgress });
-    const lease = new IosSimulatorLease({ driver: this, pool: this.pool, result });
+    const lease = new IosSimulatorLease({ driver: this, pool: this.pool, result, hardwareKeyboard });
     try {
       await lease.initialBoot({ signal, onBootStart });
     } catch (err) {
@@ -221,6 +226,23 @@ export class IosSimulatorDriver implements DeviceDriver, PoolDriver {
 
   async close(): Promise<void> {
     for (const udid of [...this._devices.keys()]) await this._closeDevice(udid);
+  }
+
+  /**
+   * The allocation's `hardwareKeyboard` (absent → `false`): a headless boot
+   * keeps the host keyboard attached, so the default detaches it and a
+   * focused text field shows the soft keyboard, as in Simulator.app.
+   */
+  hardwareKeyboard(device: unknown): boolean {
+    const value = (device as IosDeviceQuery | undefined)?.hardwareKeyboard;
+    if (value === undefined) return false;
+    if (typeof value !== 'boolean') {
+      throw new DetoxError('allocateDevice "device.hardwareKeyboard" must be a boolean for ios.simulator', {
+        code: DetoxErrorCode.DETOX_INVALID_ARGUMENT,
+        details: { method: 'allocateDevice', parameter: 'device.hardwareKeyboard' },
+      });
+    }
+    return value;
   }
 
   /** The public dialect's query (`{deviceId, model, os}`) → applesimutils' `--byId/--byType/--byOS`. */
@@ -416,6 +438,10 @@ export class IosSimulatorDriver implements DeviceDriver, PoolDriver {
     return this._ops.setLocation({ udid, lat, lon, signal });
   }
 
+  setHardwareKeyboard({ udid, connected, signal }: UdidArgs & DriverHardwareKeyboardArgs): Promise<void> {
+    return this._ops.setHardwareKeyboard({ udid, connected, signal });
+  }
+
   setStatusBar({ udid, overrides, signal }: UdidArgs & DriverStatusBarArgs): Promise<void> {
     return this._ops.setStatusBar({ udid, overrides, signal });
   }
@@ -508,8 +534,11 @@ class IosSimulatorLease implements DeviceLease {
    * kill, settled-never-throwing so waiting on it is always safe.
    */
   private _erasing: Promise<void> | undefined;
+  /** The host-keyboard state this allocation wants: applied after each of its boots. */
+  private _hardwareKeyboard: boolean;
 
-  constructor({ driver, pool, result }: LeaseInit) {
+  constructor({ driver, pool, result, hardwareKeyboard }: LeaseInit) {
+    this._hardwareKeyboard = hardwareKeyboard;
     this._driver = driver;
     this._pool = pool;
     this._allocationId = result.allocationId;
@@ -550,6 +579,8 @@ class IosSimulatorLease implements DeviceLease {
     this._bootedByUs ||= didBoot;
     this._pool.noteState(this.id, 'Booted');
     this._device = await this._driver.device(this.id);
+    // Also on a device that was already booted: whoever booted it, this allocation gets its own value.
+    await this._applyHardwareKeyboard(signal);
   }
 
   release(): void {
@@ -595,6 +626,7 @@ class IosSimulatorLease implements DeviceLease {
     }
     this._device = await this._driver.device(this.id);
     this._pool.noteOperationalState(this._allocationId, 'booted');
+    await this._applyHardwareKeyboard(signal);
     return didBoot;
   }
 
@@ -700,6 +732,12 @@ class IosSimulatorLease implements DeviceLease {
     return this._driver.setLocation({ udid: this.id, ...args });
   }
 
+  /** The value also holds for this allocation's later boots (a shutdown drops it on the device). */
+  async setHardwareKeyboard({ connected, signal }: DriverHardwareKeyboardArgs): Promise<void> {
+    await this._driver.setHardwareKeyboard({ udid: this.id, connected, signal });
+    this._hardwareKeyboard = connected;
+  }
+
   setStatusBar(args: DriverStatusBarArgs): Promise<void> {
     return this._driver.setStatusBar({ udid: this.id, ...args });
   }
@@ -737,6 +775,20 @@ class IosSimulatorLease implements DeviceLease {
       this._pool.markUnknown(this.id, this._allocationId, err.message);
     }
     return err instanceof Error ? err : new Error(String(err));
+  }
+
+  /** A boot's keyboard state: a failure is logged as a warning, and the boot stands. */
+  private async _applyHardwareKeyboard(signal?: AbortSignal): Promise<void> {
+    try {
+      await this._driver.setHardwareKeyboard({ udid: this.id, connected: this._hardwareKeyboard, signal });
+    } catch (err) {
+      this._throwIfAborted(signal);
+      const message = err instanceof Error ? err.message : String(err);
+      this._driver.log.warn(`hardware keyboard not set on ${this.id}: ${message}`, {
+        udid: this.id,
+        connected: this._hardwareKeyboard,
+      });
+    }
   }
 
   /** @issue DTX-6018: the server's own abort rejection — never the caller's raw reason object. */

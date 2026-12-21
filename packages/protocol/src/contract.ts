@@ -24,6 +24,7 @@ import type {
   SendToHomeParams,
   OpenURLParams,
   SetLocationParams,
+  SetHardwareKeyboardParams,
   ResetContentAndSettingsParams,
   ClearKeychainParams,
   TakeScreenshotParams,
@@ -94,6 +95,7 @@ export interface DetoxClientPeer {
   sendToHome(params: SendToHomeParams, opts?: CallOptions): Promise<void>;
   openURL(params: OpenURLParams, opts?: CallOptions): Promise<void>;
   setLocation(params: SetLocationParams, opts?: CallOptions): Promise<void>;
+  setHardwareKeyboard(params: SetHardwareKeyboardParams, opts?: CallOptions): Promise<void>;
   clearKeychain(params: ClearKeychainParams, opts?: CallOptions): Promise<void>;
   resetContentAndSettings(params: ResetContentAndSettingsParams, opts?: CallOptions): Promise<void>;
   takeScreenshot(params: TakeScreenshotParams, opts?: CallOptions): Promise<TakeScreenshotResult>;
@@ -149,6 +151,7 @@ export interface DetoxServerPeer {
   onSendToHome(handler: RequestHandler<SendToHomeParams, void>): void;
   onOpenURL(handler: RequestHandler<OpenURLParams, void>): void;
   onSetLocation(handler: RequestHandler<SetLocationParams, void>): void;
+  onSetHardwareKeyboard(handler: RequestHandler<SetHardwareKeyboardParams, void>): void;
   onClearKeychain(handler: RequestHandler<ClearKeychainParams, void>): void;
   onResetContentAndSettings(handler: RequestHandler<ResetContentAndSettingsParams, void>): void;
   onTakeScreenshot(handler: RequestHandler<TakeScreenshotParams, TakeScreenshotResult>): void;

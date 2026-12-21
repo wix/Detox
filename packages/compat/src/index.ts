@@ -45,8 +45,8 @@ import {
   type DetoxOperation,
   type DetoxOperationRef,
   type DeviceInfoOf,
-  type DeviceQuery,
   type DeviceType,
+  type IosSimulatorQuery,
   type StatusBarOverrides,
 } from 'detox/client';
 import { getBundleIdFromBinary } from './bundle-id';
@@ -98,7 +98,7 @@ export interface CompatConfig {
   };
   apps: readonly CompatAppConfig[];
   /** Allocation query, v21's own contract. Default: any iOS simulator. */
-  device?: DeviceQuery;
+  device?: IosSimulatorQuery;
   /**
    * The driver `device.type` (spec 015): a legacy name or a driver package
    * that augmented `AllocationMap`. Absent → `ios.simulator`. Compose already
@@ -803,6 +803,10 @@ export const device = sharedSurface('device', {
 
   async setLocation(lat: number, lon: number, signal?: AbortSignal): Promise<void> {
     await requireState('device.setLocation').device.setLocation(lat, lon, { signal });
+  },
+
+  async setHardwareKeyboard(connected: boolean, signal?: AbortSignal): Promise<void> {
+    await requireState('device.setHardwareKeyboard').device.setHardwareKeyboard(connected, { signal });
   },
 
   async setStatusBar(overrides: StatusBarOverrides, signal?: AbortSignal): Promise<void> {

@@ -36,6 +36,7 @@ import type {
   ResetContentAndSettingsParams,
   ResetStatusBarParams,
   SetBiometricEnrollmentParams,
+  SetHardwareKeyboardParams,
   SetLocationParams,
   SetPermissionsParams,
   SetStatusBarParams,
@@ -335,6 +336,7 @@ export class DetoxServerImpl {
     this._serverPeer.onUninstallApp(this._handleUninstallApp.bind(this));
     this._serverPeer.onOpenURL(this._handleOpenURL.bind(this));
     this._serverPeer.onSetLocation(this._handleSetLocation.bind(this));
+    this._serverPeer.onSetHardwareKeyboard(this._handleSetHardwareKeyboard.bind(this));
     this._serverPeer.onSetStatusBar(this._handleSetStatusBar.bind(this));
     this._serverPeer.onResetStatusBar(this._handleResetStatusBar.bind(this));
     this._serverPeer.onSetBiometricEnrollment(this._handleSetBiometricEnrollment.bind(this));
@@ -630,6 +632,20 @@ export class DetoxServerImpl {
       if (typeof allocation.lease.setLocation !== 'function') throw notImplementedError('setLocation');
       this._say(ctx, 'info', '[server] setLocation — on', deviceId);
       return allocation.lease.setLocation({ lat: params.lat, lon: params.lon, signal: ctx.signal });
+    });
+  }
+
+  private _handleSetHardwareKeyboard(params: SetHardwareKeyboardParams, ctx: RequestContext): Promise<void> {
+    return this._deviceAction(params, (deviceId, allocation) => {
+      if (typeof params.connected !== 'boolean') {
+        throw new DetoxError('setHardwareKeyboard requires a boolean "connected"', {
+          code: DetoxErrorCode.DETOX_INVALID_ARGUMENT,
+          details: { method: 'setHardwareKeyboard', parameter: 'connected' },
+        });
+      }
+      if (typeof allocation.lease.setHardwareKeyboard !== 'function') throw notImplementedError('setHardwareKeyboard');
+      this._say(ctx, 'info', '[server] setHardwareKeyboard —', params.connected, 'on', deviceId);
+      return allocation.lease.setHardwareKeyboard({ connected: params.connected, signal: ctx.signal });
     });
   }
 

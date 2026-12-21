@@ -280,4 +280,20 @@ describe('Actions', () => {
         });
     });
   });
+
+  it(':ios: should show the soft keyboard only while the hardware keyboard is detached', async () => {
+    const bottomElement = element(by.id('UniqueId007'));
+    try {
+      await element(by.id('UniqueId005')).tap();
+      await waitFor(bottomElement).not.toBeVisible().withTimeout(5000);
+
+      await device.setHardwareKeyboard(true);
+      await waitFor(bottomElement).toBeVisible().withTimeout(5000);
+
+      await device.setHardwareKeyboard(false);
+      await waitFor(bottomElement).not.toBeVisible().withTimeout(5000);
+    } finally {
+      await device.setHardwareKeyboard(false);
+    }
+  });
 });

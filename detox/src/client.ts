@@ -49,6 +49,7 @@ export interface DetoxOperations {
   uninstallApp: unknown;
   openURL: unknown;
   setLocation: unknown;
+  setHardwareKeyboard: unknown;
   setStatusBar: unknown;
   resetStatusBar: unknown;
   setBiometricEnrollment: unknown;
@@ -240,6 +241,16 @@ export interface DeviceQuery {
   os?: string;
 }
 
+/** `ios.simulator`'s query: the matcher, plus what every boot of the allocation gets. */
+export interface IosSimulatorQuery extends DeviceQuery {
+  /**
+   * `true` keeps the host keyboard attached (a focused text field shows no
+   * soft keyboard); `false`, the default, detaches it. `setHardwareKeyboard`
+   * changes it for the rest of the allocation.
+   */
+  hardwareKeyboard?: boolean;
+}
+
 /**
  * The typed view of every device type this client can allocate (spec 015):
  * Detox 20's legacy names with v20's query shapes, and any
@@ -257,7 +268,7 @@ export interface DeviceQuery {
  * its own device. A path-shaped type is refused server-side, never here.
  */
 export interface AllocationMap {
-  'ios.simulator': { query: DeviceQuery; info: { udid: string } };
+  'ios.simulator': { query: IosSimulatorQuery; info: { udid: string } };
   'android.emulator': { query: { avdName?: string }; info: { adbName: string } };
   'android.attached': { query: { adbName?: string }; info: { adbName: string } };
   'android.genycloud': { query: { recipeUUID?: string; recipeName?: string }; info: { adbName: string } };
@@ -831,6 +842,16 @@ export interface DetoxDevice<Info extends DeviceInfo = DeviceInfo> extends Async
   openURL(url: string, options?: DetoxCallOptions): DetoxOperation<void, 'openURL'>;
   /** Sets the device's simulated GPS position. */
   setLocation(lat: number, lon: number, options?: DetoxCallOptions): DetoxOperation<void, 'setLocation'>;
+  /**
+   * Attaches (`true`) or detaches (`false`) the host's hardware keyboard. While
+   * it is attached, a focused text field shows no soft keyboard. An
+   * allocation starts from its query's `hardwareKeyboard` (default `false`)
+   * and keeps the last value set here across its own reboots.
+   */
+  setHardwareKeyboard(
+    connected: boolean,
+    options?: DetoxCallOptions,
+  ): DetoxOperation<void, 'setHardwareKeyboard'>;
   /** Overrides the fields of the status bar named in `overrides`, and only those. */
   setStatusBar(
     overrides: StatusBarOverrides,

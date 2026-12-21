@@ -107,7 +107,16 @@ export function mapSnapshot(snapshot: ConfigSnapshot): CompatConfig {
     // Verbatim: the snapshot app shape is the compat app shape (name,
     // bundleId?, binaryPath?, launchArgs? all ride through).
     apps: (snapshot.apps ?? []),
-    ...(snapshot.device?.query !== undefined ? { device: snapshot.device.query } : {}),
+    ...(snapshot.device?.query !== undefined
+      ? {
+          device: {
+            ...snapshot.device.query,
+            ...(snapshot.device.hardwareKeyboard !== undefined
+              ? { hardwareKeyboard: snapshot.device.hardwareKeyboard }
+              : {}),
+          },
+        }
+      : {}),
     // The driver type (spec 015): compat allocates by the snapshot's own type,
     // not the literal `ios.simulator`, so a driver package composes through.
     // A config's type is a bare string; the map's keys are what the server

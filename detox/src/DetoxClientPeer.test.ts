@@ -98,6 +98,7 @@ describe('DetoxClientPeer', () => {
       'sendToHome',
       'openURL',
       'setLocation',
+      'setHardwareKeyboard',
       'clearKeychain',
       'resetContentAndSettings',
       'takeScreenshot',

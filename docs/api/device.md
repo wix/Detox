@@ -354,6 +354,18 @@ Sets the simulator location to the given latitude and longitude.
 await device.setLocation(32.0853, 34.7818);
 ```
 
+### `device.setHardwareKeyboard(connected)`
+
+Attaches (`true`) or detaches (`false`) the host keyboard. While it is attached, a focused text field shows no soft keyboard.
+
+The device starts with its [`hardwareKeyboard`](../config/devices.mdx) setting (default `false`). The value you set here stays in effect on that device for the rest of the worker's run, also after `device.resetContentAndSettings()`, so set it back when your test is done.
+
+```js
+await device.setHardwareKeyboard(true);
+// the soft keyboard is hidden
+await device.setHardwareKeyboard(false);
+```
+
 ### `device.disableSynchronization()`
 
 Temporarily disable synchronization (idle/busy monitoring) with the app - namely, stop waiting for the app to go idle before moving forward in the test execution.

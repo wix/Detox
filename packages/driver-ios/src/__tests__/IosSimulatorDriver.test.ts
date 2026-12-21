@@ -74,6 +74,7 @@ function fakeOps(overrides: FakeOverrides = {}): FakeOpsResult {
     uninstall: record('uninstall'),
     openUrl: record('openUrl'),
     setLocation: record('setLocation'),
+    setHardwareKeyboard: record('setHardwareKeyboard'),
     setStatusBar: record('setStatusBar'),
     resetStatusBar: record('resetStatusBar'),
     setBiometricEnrollment: record('setBiometricEnrollment'),
@@ -114,6 +115,72 @@ describe('IosSimulatorDriver.query', () => {
     expect(() => driver.query('nope')).toThrowError(
       expect.objectContaining({ code: DetoxErrorCode.DETOX_INVALID_ARGUMENT }),
     );
+  });
+});
+
+/** The slice of a `setHardwareKeyboard` call the keyboard tests read. */
+interface KeyboardArg {
+  udid: string;
+  connected: boolean;
+}
+
+describe('IosSimulatorDriver hardware keyboard', () => {
+  const keyboard = (calls: Calls): KeyboardArg[] =>
+    ((calls.setHardwareKeyboard ?? []) as KeyboardArg[]).map(({ udid, connected }) => ({ udid, connected }));
+
+  it('detaches the host keyboard at allocation unless the query attaches it', async () => {
+    const detached = makeDriver();
+    const first = await detached.driver.allocate({ allocationId: 'a1', device: {}, requestedType: 'ios.simulator' });
+    expect(keyboard(detached.calls)).toEqual([{ udid: 'udid-1', connected: false }]);
+    first.release();
+
+    const attached = makeDriver();
+    const second = await attached.driver.allocate({
+      allocationId: 'a2',
+      device: { hardwareKeyboard: true },
+      requestedType: 'ios.simulator',
+    });
+    expect(keyboard(attached.calls)).toEqual([{ udid: 'udid-1', connected: true }]);
+    second.release();
+  });
+
+  it('sets it on a device something else had already booted', async () => {
+    const { driver, calls } = makeDriver({ boot: () => false });
+    const lease = await driver.allocate({ allocationId: 'a1', device: {}, requestedType: 'ios.simulator' });
+    expect(keyboard(calls)).toEqual([{ udid: 'udid-1', connected: false }]);
+    lease.release();
+  });
+
+  it('refuses a hardwareKeyboard that is not a boolean before it claims a device', async () => {
+    const { driver, calls } = makeDriver();
+    await expect(
+      driver.allocate({ allocationId: 'a1', device: { hardwareKeyboard: 'yes' }, requestedType: 'ios.simulator' }),
+    ).rejects.toMatchObject({ code: DetoxErrorCode.DETOX_INVALID_ARGUMENT });
+    expect(calls.list).toBeUndefined();
+    expect(calls.setHardwareKeyboard).toBeUndefined();
+  });
+
+  it('keeps the value the lease set across the lease’s own reboot', async () => {
+    const { driver, calls } = makeDriver();
+    const lease = await driver.allocate({ allocationId: 'a1', device: {}, requestedType: 'ios.simulator' });
+    await lease.setHardwareKeyboard?.({ connected: true });
+    await lease.shutdown?.({});
+    await lease.boot?.({});
+    expect(keyboard(calls)).toEqual([
+      { udid: 'udid-1', connected: false },
+      { udid: 'udid-1', connected: true },
+      { udid: 'udid-1', connected: true },
+    ]);
+    lease.release();
+  });
+
+  it('allocates with a warning when the keyboard cannot be set, and fails the explicit call', async () => {
+    const { driver } = makeDriver({
+      setHardwareKeyboard: () => Promise.reject(new Error('no setHardwareKeyboardEnabled')),
+    });
+    const lease = await driver.allocate({ allocationId: 'a1', device: {}, requestedType: 'ios.simulator' });
+    await expect(lease.setHardwareKeyboard?.({ connected: true })).rejects.toThrow('no setHardwareKeyboardEnabled');
+    lease.release();
   });
 });
 
@@ -216,6 +283,7 @@ describe('IosSimulatorDriver device lifecycle and verbs', () => {
     await driver.uninstall({ udid: 'u', bundleId: 'b' });
     await driver.openUrl({ udid: 'u', url: 'x://y' });
     await driver.setLocation({ udid: 'u', lat: 1, lon: 2 });
+    await driver.setHardwareKeyboard({ udid: 'u', connected: true });
     await driver.setStatusBar({ udid: 'u', overrides: { time: '9:41' } });
     await driver.resetStatusBar({ udid: 'u' });
     await driver.setBiometricEnrollment({ udid: 'u', enabled: true });
@@ -225,7 +293,7 @@ describe('IosSimulatorDriver device lifecycle and verbs', () => {
     await driver.sendToHome({ udid: 'u' });
     await driver.setPermissions({ udid: 'u', bundleId: 'b', permissions: { camera: 'YES' } });
     for (const verb of [
-      'resume', 'terminate', 'install', 'uninstall', 'openUrl', 'setLocation', 'setStatusBar',
+      'resume', 'terminate', 'install', 'uninstall', 'openUrl', 'setLocation', 'setHardwareKeyboard', 'setStatusBar',
       'resetStatusBar', 'setBiometricEnrollment', 'matchBiometric', 'clearKeychain', 'erase',
       'sendToHome', 'setPermissions',
     ]) {

@@ -20,6 +20,7 @@ import type {
   SendToHomeParams,
   OpenURLParams,
   SetLocationParams,
+  SetHardwareKeyboardParams,
   ResetContentAndSettingsParams,
   ClearKeychainParams,
   TakeScreenshotParams,
@@ -91,6 +92,7 @@ export class DetoxServerPeer extends DetoxServerPeerBase implements IDetoxServer
   onSendToHome = this._peer.createMethodHandler<SendToHomeParams, void>('sendToHome');
   onOpenURL = this._peer.createMethodHandler<OpenURLParams, void>('openURL');
   onSetLocation = this._peer.createMethodHandler<SetLocationParams, void>('setLocation');
+  onSetHardwareKeyboard = this._peer.createMethodHandler<SetHardwareKeyboardParams, void>('setHardwareKeyboard');
   onClearKeychain = this._peer.createMethodHandler<ClearKeychainParams, void>('clearKeychain');
   onResetContentAndSettings = this._peer.createMethodHandler<ResetContentAndSettingsParams, void>('resetContentAndSettings');
   onTakeScreenshot = this._peer.createMethodHandler<TakeScreenshotParams, TakeScreenshotResult>('takeScreenshot');

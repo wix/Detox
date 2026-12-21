@@ -13,6 +13,9 @@
  * coverage scope (see vitest.config.mts) — its real behaviour is acceptance's
  * job; its *command lines* are this file's.
  */
+import { rm } from 'node:fs/promises';
+import path from 'node:path';
+
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { DetoxErrorCode } from '@detox-remote/core';
 
@@ -67,6 +70,33 @@ describe('the quick utilities issue exactly one pinned command each', () => {
   it('location packs lat and lon into one comma-joined argv slot', async () => {
     await new SimulatorOps({ exec: execMock }).setLocation({ udid: UDID, lat: 32.0853, lon: 34.7818 });
     expect(argvOf()).toEqual(['/usr/bin/xcrun', 'simctl', 'location', UDID, 'set', '32.0853,34.7818']);
+  });
+
+  it('hardware keyboard builds its helper once, then passes the udid and 1 or 0', async () => {
+    const ops = new SimulatorOps({ exec: execMock });
+    await ops.setHardwareKeyboard({ udid: UDID, connected: false });
+    await ops.setHardwareKeyboard({ udid: UDID, connected: true });
+    expect(execMock).toHaveBeenCalledTimes(3);
+    const build = argvOf(0);
+    expect(build.slice(0, 5)).toEqual(['/usr/bin/xcrun', 'clang', '-fobjc-arc', '-framework', 'Foundation']);
+    const binary = build[build.indexOf('-o') + 1];
+    expect(binary).toMatch(/detox-hardware-keyboard-[^/]+\/hardware-keyboard$/);
+    expect(argvOf(1)).toEqual([binary, UDID, '0']);
+    expect(argvOf(2)).toEqual([binary, UDID, '1']);
+    await rm(path.dirname(binary), { recursive: true, force: true });
+  });
+
+  it('hardware keyboard builds its helper again after a failed build', async () => {
+    const ops = new SimulatorOps({ exec: execMock });
+    execMock.mockRejectedValueOnce(new Error('clang: command failed'));
+    await expect(ops.setHardwareKeyboard({ udid: UDID, connected: false })).rejects.toThrow('clang: command failed');
+    await ops.setHardwareKeyboard({ udid: UDID, connected: false });
+    expect(execMock).toHaveBeenCalledTimes(3);
+    expect(argvOf(1)[1]).toBe('clang');
+    for (const call of [0, 1]) {
+      const build = argvOf(call);
+      await rm(path.dirname(build[build.indexOf('-o') + 1]), { recursive: true, force: true });
+    }
   });
 
   /**

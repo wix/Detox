@@ -881,6 +881,18 @@ class DetoxDeviceImpl implements DetoxDevice {
     }) as DetoxOperation<void, 'setLocation'>;
   }
 
+  setHardwareKeyboard(
+    connected: boolean,
+    options: DetoxCallOptions = {},
+  ): DetoxOperation<void, 'setHardwareKeyboard'> {
+    return this.#call('setHardwareKeyboard', options, async (op) => {
+      await this.#deps.client.setHardwareKeyboard(
+        { allocationId: this.info.allocationId, connected },
+        this.#wireOptions(op),
+      );
+    }) as DetoxOperation<void, 'setHardwareKeyboard'>;
+  }
+
   setStatusBar(
     overrides: StatusBarOverrides,
     options: DetoxCallOptions = {},
