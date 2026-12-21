@@ -13,6 +13,9 @@ name: Farm e2e (iOS)
 # pull requests. Master pushes always run at least sanity: a release needs a
 # farm run on its exact commit. A master push whose tree equals the head of a
 # pull request that passed the farm in the last 24 hours reuses that run.
+# "Re-run failed jobs" runs only the test files that did not pass in the
+# previous attempt of the run: together the attempts cover the whole suite
+# on the same commit.
 on:
   push:
     branches: [master]
@@ -307,15 +310,30 @@ jobs:
         run: scripts/farm/deploy.sh farm/*.tgz
         env:
           DETOX_SERVER_TOKEN: ${{ secrets.DETOX_SERVER_TOKEN }}
+      # A re-run of this job (attempt 2 and later) runs only the test files
+      # that did not pass in the previous attempt of the same run.
+      - name: Restore the files to re-run
+        if: github.run_attempt > 1
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: detox/test/e2e-rerun.txt
+          key: farm-e2e-rerun-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: farm-e2e-rerun-${{ github.run_id }}-
       - name: e2e
+        id: e2e
         working-directory: detox/test
         timeout-minutes: 150
         # Push and PR runs: the suite `triage` picked. A manual run may pick any files; empty means all.
         # (Chosen in shell: in a ${{ }} expression an empty input is falsy and would fall back.)
         run: |
-          if [ "$EVENT" = workflow_dispatch ]; then tests=$E2E_TESTS
+          if [ -s e2e-rerun.txt ]; then
+            tests=$(cat e2e-rerun.txt)
+            echo "Attempt $GITHUB_RUN_ATTEMPT runs the files that did not pass in the previous attempt:"
+            echo "$tests"
+          elif [ "$EVENT" = workflow_dispatch ]; then tests=$E2E_TESTS
           elif [ "$SUITE" = full ]; then tests=e2e/
           else tests=e2e/01.sanity.test.js; fi
+          echo "$tests" > e2e-rerun.txt
           yarn detox test -c ios.sim.release $tests --json --outputFile=e2e-results.json
         env:
           CI: true
@@ -326,6 +344,20 @@ jobs:
           E2E_TESTS: ${{ inputs.e2e_tests }}
           DETOX_CLIENT_SERVER: ws://100.103.34.36:8765
           DETOX_CLIENT_TOKEN: ${{ secrets.DETOX_SERVER_TOKEN }}
+      # The failed files of the Jest report, as exact path patterns. Without a
+      # report, or with no failed file in it, the next attempt runs the same files again.
+      - name: Record the files to re-run
+        if: failure() && steps.e2e.outcome == 'failure'
+        working-directory: detox/test
+        run: |
+          failed=$(jq -r --arg dir "$PWD/" '.testResults[] | select(.status == "failed") | .name | ltrimstr($dir) | gsub("\\."; "\\.") + "$"' e2e-results.json || true)
+          [ -z "$failed" ] || echo "$failed" > e2e-rerun.txt
+          cat e2e-rerun.txt
+      - if: failure() && steps.e2e.outcome == 'failure'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: detox/test/e2e-rerun.txt
+          key: farm-e2e-rerun-${{ github.run_id }}-${{ github.run_attempt }}
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
