@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import com.facebook.react.ReactApplication
 import com.facebook.react.ReactInstanceManager
 import com.facebook.react.bridge.ReactContext
-import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint
 
 
 fun ReactApplication.getInstanceManagerSafe(): ReactInstanceManager {
@@ -28,7 +27,19 @@ fun ReactApplication.getCurrentReactContextSafe(): ReactContext {
 
 /**
  * A method to check if Fabric is enabled in the React Native application.
+ * On New Architecture-only versions (RN 0.84+) this short-circuits without
+ * reading DefaultNewArchitectureEntryPoint.fabricEnabled, which React Native
+ * 0.89 removed; the field is read reflectively so this still compiles against
+ * versions where it does not exist.
  */
 fun isFabricEnabled(): Boolean {
-    return DefaultNewArchitectureEntryPoint.fabricEnabled
+    if (ReactNativeInfo.isNewArchitectureOnlyVersion()) {
+        return true
+    }
+    return try {
+        val clazz = Class.forName("com.facebook.react.defaults.DefaultNewArchitectureEntryPoint")
+        clazz.getDeclaredField("fabricEnabled").getBoolean(null)
+    } catch (e: Throwable) {
+        true
+    }
 }

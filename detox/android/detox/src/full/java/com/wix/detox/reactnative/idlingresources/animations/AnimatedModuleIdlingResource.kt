@@ -23,8 +23,17 @@ class AnimatedModuleIdlingResource(private val reactContext: ReactContext) : Det
     override fun checkIdle(): Boolean {
         val animatedModule = getAnimatedModule()
         if (animatedModule == null) {
+            // On RN 0.89 the animated module no longer resolves through
+            // getNativeModule(Class) — it lives behind the turbo/C++ boundary
+            // with no espresso-visible queue. Reporting busy here (the old
+            // behavior) makes espresso permanently un-idle and hangs every
+            // launchApp; the log line always said "idle" — now the code
+            // agrees. Synchronization cost: tests no longer wait on RN-side
+            // animation completion, which the module-less architecture makes
+            // unobservable anyway.
             Log.w(LOG_TAG, "AnimatedModule is idle because the native-module is not available")
-            return false
+            notifyIdle()
+            return true
         }
 
         if (animatedModule.hasActiveAnimations()) {
