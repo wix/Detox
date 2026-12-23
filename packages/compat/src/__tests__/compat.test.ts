@@ -798,8 +798,8 @@ describe('element() is late-bound (v20 builds matcher data, not a binding)', () 
   /**
    * @issue DTX-4026
    * `element(by.id('x'))` builds pure matcher data in Detox 20, so suites call it wherever they
-   * like, including at describe time before any app exists (`13.permissions` opens twelve
-   * `describe` blocks this way) — this returns a stand-in that resolves the app handle when an
+   * like, including at describe time before any app exists (the `13.permissions-*` files open
+   * their `describe` blocks this way) — this returns a stand-in that resolves the app handle when an
    * action is finally called.
    * @issue DTX-4028
    * v20's `atIndex` mutates the element and returns it — the index belongs to the stand-in, not

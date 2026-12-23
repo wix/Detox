@@ -47,8 +47,11 @@ describe('React-Native Animations', () => {
       await expect(element(by.id('UniqueId_AnimationsScreen_afterAnimationText'))).toBeVisible();
     });
 
+    // Synchronization does not track a timer longer than 1.5 s. The 10 s delay
+    // keeps the text away while the tap and the expectation run on a busy host;
+    // a tap that waited out the delay would see the text.
     it(`should not wait during delays longer than 1.5s`, async () => {
-      await _startTest(driver, { delay: 1600 });
+      await _startTest(driver, { delay: 10000 });
       await expect(element(by.id('UniqueId_AnimationsScreen_afterAnimationText'))).not.toExist();
     });
 

@@ -1,9 +1,10 @@
 name: Farm e2e (iOS)
 
 # Each job builds what its platform can; `pack` assembles the one tarball;
-# `farm-e2e` deploys that tarball to the m1max farm node and runs the suite
-# against it over the tailnet. See scripts/farm/deploy.sh and the server's
-# FarmConfig for the deploy contract.
+# `farm-e2e` deploys that tarball to both farm nodes (m1max, m1pro) and runs
+# the suite over the tailnet through the farm's relay, which hands each jest
+# worker a simulator on either node. See scripts/farm/deploy.sh and the
+# server's FarmConfig for the deploy contract.
 
 # A pull request runs once (pull_request); a push runs only on master, so the
 # same commit never queues twice for the one farm.
@@ -259,7 +260,7 @@ jobs:
     needs: [triage, pack]
     runs-on: ubuntu-latest
     environment: m1max-farm
-    # One run at a time on the farm: a deploy drains the server, which would fail a suite in flight.
+    # One run at a time on the farm: a deploy drains the nodes, which would fail a suite in flight.
     concurrency:
       group: m1max-farm
       cancel-in-progress: false
@@ -271,7 +272,12 @@ jobs:
       contents: read
       id-token: write
     env:
-      FARM_URL: http://100.103.34.36:8765
+      FARM_M1MAX_URL: http://100.103.34.36:8765
+      FARM_M1PRO_URL: http://100.77.149.103:8765
+      # The relay in front of both nodes. It answers 404 on /v1/farm/*: deploys go to each node.
+      FARM_RELAY: ws://100.100.60.121:8767
+      # Simulators behind the relay: 4 on m1max, 3 on m1pro. One jest worker per simulator.
+      FARM_SLOTS: 7
     steps:
       - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8
       - uses: actions/setup-node@65d868f8d4d85d7d4abb7de0875cde3fcc8798f5
@@ -306,10 +312,20 @@ jobs:
           oauth-client-id: ${{ vars.TS_OIDC_CLIENT_ID }}
           audience: ${{ vars.TS_OIDC_AUDIENCE }}
           tags: tag:ci
+      # Both nodes in parallel; the step fails when either deploy fails.
       - name: Deploy the tarball to the farm
-        run: scripts/farm/deploy.sh farm/*.tgz
+        run: |
+          set -o pipefail
+          deploy() { FARM_URL=$2 DETOX_SERVER_TOKEN=$3 scripts/farm/deploy.sh farm/*.tgz 2>&1 | sed -u "s/^/[$1] /"; }
+          deploy m1max "$FARM_M1MAX_URL" "$M1MAX_TOKEN" & m1max=$!
+          deploy m1pro "$FARM_M1PRO_URL" "$M1PRO_TOKEN" & m1pro=$!
+          rc=0
+          wait "$m1max" || rc=1
+          wait "$m1pro" || rc=1
+          exit "$rc"
         env:
-          DETOX_SERVER_TOKEN: ${{ secrets.DETOX_SERVER_TOKEN }}
+          M1MAX_TOKEN: ${{ secrets.DETOX_SERVER_TOKEN }}
+          M1PRO_TOKEN: ${{ secrets.DETOX_SERVER_TOKEN_M1PRO }}
       # A re-run of this job (attempt 2 and later) runs only the test files
       # that did not pass in the previous attempt of the same run.
       - name: Restore the files to re-run
@@ -319,6 +335,14 @@ jobs:
           path: detox/test/e2e-rerun.txt
           key: farm-e2e-rerun-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: farm-e2e-rerun-${{ github.run_id }}-
+      # Jest starts the test files that took longest in an earlier run first,
+      # so the workers finish close together. Its cache keeps those durations.
+      - name: Restore the jest test durations
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/jest-cache
+          key: farm-e2e-jest-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: farm-e2e-jest-
       - name: e2e
         id: e2e
         working-directory: detox/test
@@ -334,7 +358,7 @@ jobs:
           elif [ "$SUITE" = full ]; then tests=e2e/
           else tests=e2e/01.sanity.test.js; fi
           echo "$tests" > e2e-rerun.txt
-          yarn detox test -c ios.sim.release $tests --json --outputFile=e2e-results.json
+          yarn detox test -c ios.sim.release $tests --maxWorkers "$FARM_SLOTS" --cacheDirectory "$RUNNER_TEMP/jest-cache" --json --outputFile=e2e-results.json
         env:
           CI: true
           # The test app is a new-architecture build (as in `yarn e2e:ios`); tests pick their expectations by it.
@@ -342,8 +366,16 @@ jobs:
           EVENT: ${{ github.event_name }}
           SUITE: ${{ needs.triage.outputs.suite }}
           E2E_TESTS: ${{ inputs.e2e_tests }}
-          DETOX_CLIENT_SERVER: ws://100.103.34.36:8765
-          DETOX_CLIENT_TOKEN: ${{ secrets.DETOX_SERVER_TOKEN }}
+          DETOX_CLIENT_SERVER: ${{ env.FARM_RELAY }}
+          DETOX_CLIENT_TOKEN: ${{ secrets.DETOX_RELAY_TOKEN }}
+          # A worker whose simulator is not free yet waits for one instead of failing.
+          DETOX_CLIENT_ALLOCATION_TIMEOUT: 900000
+      - name: Save the jest test durations
+        if: always() && (steps.e2e.outcome == 'success' || steps.e2e.outcome == 'failure')
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/jest-cache
+          key: farm-e2e-jest-${{ github.run_id }}-${{ github.run_attempt }}
       # The failed files of the Jest report, as exact path patterns. Without a
       # report, or with no failed file in it, the next attempt runs the same files again.
       - name: Record the files to re-run

@@ -127,7 +127,7 @@ Please make sure you have the most recent version of both tools installed, since
 | faceid        | YES / NO / unset               | Requires AppleSimUtils; unsupported by simctl                |
 | userTracking  | YES / NO / unset               | Requires AppleSimUtils; unsupported by simctl                |
 
-Check Detox's [own test suite](https://github.com/JenSoftNet/Detox/blob/master/detox/test/e2e/13.permissions.test.js) for usage examples.
+Check the `13.permissions-*.test.js` files of Detox's [own test suite](https://github.com/JenSoftNet/Detox/tree/master/detox/test/e2e) for usage examples.
 
 #### 3. `url`—Launching with URL
 
