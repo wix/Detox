@@ -51,6 +51,8 @@ jobs:
       - uses: actions/setup-node@3235b876344d2a9aa001b8d1453c930bba69e610
         with:
           node-version-file: '.nvmrc'
+      - name: Scan the lockfile
+        run: node scripts/release/audit-lockfile.cjs
       - name: Enable Corepack
         run: corepack enable
       - name: Cache yarn packages
@@ -64,6 +66,10 @@ jobs:
         env:
           DETOX_DISABLE_POD_INSTALL: true
           DETOX_DISABLE_POSTINSTALL: true
+      - name: Verify registry signatures
+        run: |
+          npm audit signatures --workspaces=false
+          (cd detox && npm audit signatures --workspaces=false)
       - name: Audit bundled packages
         run: node scripts/release/audit-bundled.cjs
       - name: Lint
@@ -89,6 +95,8 @@ jobs:
       - uses: actions/setup-node@3235b876344d2a9aa001b8d1453c930bba69e610
         with:
           node-version-file: '.nvmrc'
+      - name: Scan the lockfile
+        run: node scripts/release/audit-lockfile.cjs
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .yarn/cache

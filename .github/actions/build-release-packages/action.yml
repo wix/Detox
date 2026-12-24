@@ -7,6 +7,9 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Scan the lockfile
+      shell: bash
+      run: node scripts/release/audit-lockfile.cjs
     - name: Install locked dependencies
       shell: bash
       env:
@@ -15,6 +18,11 @@ runs:
       run: |
         corepack enable
         yarn install --immutable
+    - name: Verify registry signatures
+      shell: bash
+      run: |
+        npm audit signatures --workspaces=false
+        (cd detox && npm audit signatures --workspaces=false)
     - name: Audit bundled packages
       shell: bash
       run: node scripts/release/audit-bundled.cjs

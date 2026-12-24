@@ -149,6 +149,8 @@ jobs:
       - uses: actions/setup-node@65d868f8d4d85d7d4abb7de0875cde3fcc8798f5
         with:
           node-version-file: '.nvmrc'
+      - name: Scan the lockfile
+        run: node scripts/release/audit-lockfile.cjs
       - name: Select Xcode
         env:
           XCODE_DIR: ${{ vars.MACOS_DEVELOPER_DIR }}
@@ -203,6 +205,8 @@ jobs:
       - uses: actions/setup-node@65d868f8d4d85d7d4abb7de0875cde3fcc8798f5
         with:
           node-version-file: '.nvmrc'
+      - name: Scan the lockfile
+        run: node scripts/release/audit-lockfile.cjs
       - name: Cache yarn packages
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
@@ -283,6 +287,8 @@ jobs:
       - uses: actions/setup-node@65d868f8d4d85d7d4abb7de0875cde3fcc8798f5
         with:
           node-version-file: '.nvmrc'
+      - name: Scan the lockfile
+        run: node scripts/release/audit-lockfile.cjs
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: detox-tarball
