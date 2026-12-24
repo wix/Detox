@@ -170,9 +170,8 @@ jobs:
         with:
           path: detox/test/ios/build/Build/Products/Release-iphonesimulator/example.app
           key: test-app-${{ runner.arch }}-${{ vars.MACOS_DEVELOPER_DIR }}-${{ hashFiles('yarn.lock', 'detox/test/package.json', 'detox/test/index.ios.js', 'detox/test/registerEarlyCrashIfNeeded.js', 'detox/test/metro.config.js', 'detox/test/src/**', 'detox/test/ios/**') }}
-      # Only the test app build needs Node: React Native bundles its JS in the Xcode build.
+      # React Native bundles its JS in the Xcode build; the tarball check packs the JS bundles.
       - name: Install dependencies
-        if: steps.app.outputs.cache-hit != 'true'
         run: corepack enable && yarn workspaces focus $JS_WORKSPACES detox-test && yarn build
         env:
           DETOX_DISABLE_POSTINSTALL: true
@@ -184,6 +183,9 @@ jobs:
         if: steps.app.outputs.cache-hit != 'true'
         working-directory: detox/test
         run: yarn build:ios
+      # The macOS-only probes of verify-pack (framework-cache verbs) need a Mac.
+      - name: Pack and install the tarball
+        run: node scripts/verify-pack.js
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ios-framework

@@ -1,13 +1,13 @@
 name: Release
-run-name: ${{ inputs.operation }} Detox ${{ inputs.version || inputs.kind }} by @${{ github.actor }}
+run-name: ${{ github.event_name == 'schedule' && 'complete Detox released versions' || format('{0} Detox {1} by @{2}', inputs.operation, inputs.version || inputs.kind, github.actor) }}
 
 on:
   workflow_dispatch:
     inputs:
       operation:
-        description: 'Dry run, publish, or resume an interrupted publishing run'
+        description: 'Dry run, publish (stages the version), resume an interrupted publishing run, or complete public versions that have no release evidence yet'
         type: choice
-        options: [dry-run, publish, resume]
+        options: [dry-run, publish, resume, complete]
         default: dry-run
       kind:
         description: 'Release or on-demand snapshot (ignored for resume)'
@@ -15,7 +15,7 @@ on:
         options: [release, snapshot]
         default: release
       version:
-        description: 'Exact semver for release; leave empty for snapshots and resume'
+        description: 'Exact semver for release, or the version to complete (any age); leave empty for snapshots, resume and scheduled completion'
         type: string
       npm_tag:
         description: 'latest for any release (a stable one also refreshes the major docs version), next/rc/alpha to keep a prerelease off latest, snapshot for snapshots'
@@ -26,10 +26,13 @@ on:
         description: 'Original publish run ID, required only for resume'
         type: string
 
+  schedule:
+    - cron: '17,47 * * * *'
+
 permissions: {}
 
 concurrency:
-  group: detox-npm-release
+  group: ${{ (github.event_name == 'schedule' || inputs.operation == 'complete') && 'detox-npm-release-follow-up' || 'detox-npm-release' }}
   cancel-in-progress: false
 
 env:
@@ -43,7 +46,9 @@ env:
 
 jobs:
   prepare:
-    if: github.repository == 'JenSoftNet/Detox' && github.ref == 'refs/heads/master'
+    if: >-
+      github.repository == 'JenSoftNet/Detox' && github.ref == 'refs/heads/master' &&
+      github.event_name == 'workflow_dispatch' && inputs.operation != 'complete'
     # The iOS artifacts come from the farm run that gates the release, so no Mac is needed here.
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -102,6 +107,10 @@ jobs:
       - name: Pack and record immutable release inputs
         if: inputs.operation != 'resume'
         run: node scripts/release/index.cjs prepare-artifact
+      - name: Scan bundled components and write the evidence report
+        if: inputs.operation != 'resume'
+        id: evidence
+        run: node scripts/release/index.cjs evidence
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.operation != 'resume'
         id: upload
@@ -110,10 +119,80 @@ jobs:
           path: ${{ env.RELEASE_DIR }}/
           if-no-files-found: error
           retention-days: 90
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.operation == 'publish'
+        with:
+          name: evidence-${{ github.run_id }}-${{ github.run_attempt }}-${{ steps.evidence.outputs.key }}
+          path: ${{ env.RELEASE_DIR }}/release-evidence.json
+          if-no-files-found: error
+          retention-days: 90
+
+  # Dry runs and publish runs attest the report they built. A resume uses the attestation of the
+  # original run, which the gate verifies for the original tarball.
+  attest:
+    needs: prepare
+    if: needs.prepare.result == 'success' && (inputs.operation == 'dry-run' || inputs.operation == 'publish')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      attestations: write
+      id-token: write
+    steps:
+      - name: Set release directory
+        run: echo "RELEASE_DIR=$RUNNER_TEMP/release-artifacts" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ needs.prepare.outputs.artifact_id }}
+          run-id: ${{ needs.prepare.outputs.source_run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ env.RELEASE_DIR }}
+          merge-multiple: true
+      - name: Attest the evidence report for the tarball
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ env.RELEASE_DIR }}/*.tgz
+          predicate-type: https://github.com/JenSoftNet/Detox/release-evidence/v1
+          predicate-path: ${{ env.RELEASE_DIR }}/release-evidence.json
+
+  gate:
+    needs: [prepare, attest]
+    if: >-
+      ${{ !cancelled() && needs.prepare.result == 'success' &&
+      (needs.attest.result == 'success' || (inputs.operation == 'resume' && needs.attest.result == 'skipped')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
+    steps:
+      - name: Set release directory
+        run: echo "RELEASE_DIR=$RUNNER_TEMP/release-artifacts" >> "$GITHUB_ENV"
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@65d868f8d4d85d7d4abb7de0875cde3fcc8798f5
+        with:
+          node-version: '24.22.1'
+          package-manager-cache: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ needs.prepare.outputs.artifact_id }}
+          run-id: ${{ needs.prepare.outputs.source_run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ env.RELEASE_DIR }}
+          merge-multiple: true
+      - name: Check the tarball against its evidence report and attestation
+        run: node scripts/release/publish-gate.cjs
 
   record:
-    needs: prepare
-    if: inputs.operation != 'dry-run'
+    needs: [prepare, gate]
+    if: >-
+      ${{ !cancelled() && needs.prepare.result == 'success' && needs.gate.result == 'success' &&
+      (inputs.operation == 'publish' || inputs.operation == 'resume') }}
     environment: npm-release
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -144,7 +223,10 @@ jobs:
         run: node scripts/release/index.cjs record
 
   publish:
-    needs: [prepare, record]
+    needs: [prepare, record, gate]
+    if: >-
+      ${{ !cancelled() && needs.prepare.result == 'success' && needs.gate.result == 'success' &&
+      needs.record.result == 'success' && (inputs.operation == 'publish' || inputs.operation == 'resume') }}
     environment: npm-release
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -153,6 +235,10 @@ jobs:
       actions: read
       statuses: read
       id-token: write
+      attestations: read
+    outputs:
+      state: ${{ steps.stage.outputs.state }}
+      stage_id: ${{ steps.stage.outputs.stage_id }}
     steps:
       - name: Set release directory
         run: echo "RELEASE_DIR=$RUNNER_TEMP/release-artifacts" >> "$GITHUB_ENV"
@@ -172,25 +258,92 @@ jobs:
           github-token: ${{ github.token }}
           path: ${{ env.RELEASE_DIR }}
           merge-multiple: true
-      - name: Install npm with trusted dist-tag support
+      - name: Install npm with staged publishing and trusted dist-tag support
         run: npm install -g npm@11.21.0
-      - name: Publish verified tarball using npm trusted publishing
+      - name: Check the gate, then stage the verified tarball using npm trusted publishing
+        id: stage
         run: node scripts/release/index.cjs publish
 
-  finalize:
+  check-tarball:
+    name: Install and check the tarball handed to npm
     needs: [prepare, publish]
-    environment: npm-release
+    if: >-
+      ${{ !cancelled() && needs.prepare.result == 'success' && needs.publish.result == 'success' &&
+      (inputs.operation == 'publish' || inputs.operation == 'resume') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+      statuses: read
+      attestations: read
+    env:
+      STAGE_STATE: ${{ needs.publish.outputs.state }}
+      STAGE_ID: ${{ needs.publish.outputs.stage_id }}
+    steps:
+      - name: Set release directory
+        run: echo "RELEASE_DIR=$RUNNER_TEMP/release-artifacts" >> "$GITHUB_ENV"
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@65d868f8d4d85d7d4abb7de0875cde3fcc8798f5
+        with:
+          node-version: '24.22.1'
+          package-manager-cache: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ needs.prepare.outputs.artifact_id }}
+          run-id: ${{ needs.prepare.outputs.source_run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ env.RELEASE_DIR }}
+          merge-multiple: true
+      - name: Install the tarball into an empty project and check the component list
+        run: node scripts/release/index.cjs check-tarball
+
+  detect:
+    if: >-
+      github.repository == 'JenSoftNet/Detox' && github.ref == 'refs/heads/master' &&
+      vars.RELEASE_PUBLISH_ENABLED == 'true' &&
+      (github.event_name == 'schedule' || inputs.operation == 'complete')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      pending: ${{ steps.detect.outputs.pending }}
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@65d868f8d4d85d7d4abb7de0875cde3fcc8798f5
+        with:
+          node-version: '24.22.1'
+          package-manager-cache: false
+      - name: Find the public versions without release evidence
+        id: detect
+        run: node scripts/release/index.cjs detect
+
+  complete:
+    needs: detect
+    if: needs.detect.outputs.pending != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
     permissions:
       contents: write
       actions: read
       statuses: read
       pull-requests: write
-      issues: write
+      attestations: read
+    env:
+      RELEASE_PENDING: ${{ needs.detect.outputs.pending }}
+    outputs:
+      farm_version: ${{ steps.complete.outputs.farm_version }}
+      line_tags: ${{ steps.complete.outputs.line_tags }}
     steps:
-      - name: Set release directory
-        run: echo "RELEASE_DIR=$RUNNER_TEMP/release-artifacts" >> "$GITHUB_ENV"
       - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8
         with:
           ref: ${{ github.sha }}
@@ -200,12 +353,44 @@ jobs:
         with:
           node-version: '24.22.1'
           package-manager-cache: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - name: Verify each public tarball and finish its GitHub release with the evidence
+        id: complete
+        run: node scripts/release/index.cjs complete
+
+  farm:
+    needs: complete
+    if: ${{ !cancelled() && needs.complete.outputs.farm_version != '' }}
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/farm-release.yml
+    with:
+      version: ${{ needs.complete.outputs.farm_version }}
+    secrets: inherit
+
+  # The last step of completing a prerelease published under latest: its line tag (alpha, rc or
+  # next) moves to the new version. The tag is the only npm write after approval.
+  line-tag:
+    needs: [complete, farm]
+    if: ${{ !cancelled() && needs.complete.outputs.line_tags != '' && needs.complete.outputs.line_tags != '[]' }}
+    environment: npm-release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RELEASE_LINE_TAGS: ${{ needs.complete.outputs.line_tags }}
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8
         with:
-          artifact-ids: ${{ needs.prepare.outputs.artifact_id }}
-          run-id: ${{ needs.prepare.outputs.source_run_id }}
-          github-token: ${{ github.token }}
-          path: ${{ env.RELEASE_DIR }}
-          merge-multiple: true
-      - name: Verify npm publication and finish GitHub release
-        run: node scripts/release/index.cjs finalize
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@65d868f8d4d85d7d4abb7de0875cde3fcc8798f5
+        with:
+          node-version: '24.22.1'
+          package-manager-cache: false
+      - name: Install npm with trusted dist-tag support
+        run: npm install -g npm@11.21.0
+      - name: Move the line tags
+        run: node scripts/release/index.cjs line-tag

@@ -1,45 +1,44 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { lineTag, publishPackages, waitUntilVisible } = require('./publication.cjs');
+const { lineTag, moveLineTags, requireStagingOperation, stageOutcome, stagePackages, waitUntilVisible } = require('./publication.cjs');
 
 const pkg = { name: 'example', version: '2.0.0', npmTag: 'latest', integrity: 'sha512-exact' };
 const published = (p) => ({ name: p.name, version: p.version, dist: { integrity: p.integrity } });
 
-test('a lost response after npm success resumes without a second publish', async () => {
-  let registry = null;
+test('a public package with the artifact integrity is not staged again', async () => {
   let calls = 0;
-  const lookup = async (_name, selected) =>
-    selected === 'latest' ? { version: '1.0.0' } : registry;
-  await assert.rejects(
-    publishPackages([pkg], {
-      lookup,
-      publish: async (p) => {
-        calls++;
-        registry = published(p);
-        throw new Error('connection lost');
-      },
-    }),
-    /connection lost/
-  );
-  await publishPackages([pkg], {
-    lookup,
-    publish: async () => {
+  const states = await stagePackages([pkg], {
+    lookup: async (_name, selected) => (selected === pkg.version ? published(pkg) : null),
+    stage: async () => {
       calls++;
     },
   });
-  assert.equal(calls, 1);
+  assert.equal(calls, 0);
+  assert.deepEqual(states.map((item) => item.state), ['public']);
 });
 
-test('a partial multi-package publication resumes only the remaining package', async () => {
+test('an unpublished package is staged once and reported as staged', async () => {
+  const staged = [];
+  const states = await stagePackages([pkg], {
+    lookup: async (_name, selected) => (selected === 'latest' ? { version: '1.0.0' } : null),
+    stage: async (p) => {
+      staged.push(p.name);
+    },
+  });
+  assert.deepEqual(staged, ['example']);
+  assert.deepEqual(states.map((item) => item.state), ['staged']);
+});
+
+test('a failed stage of the second package leaves the first one alone on resume', async () => {
   const second = { ...pkg, name: 'second' };
   const registry = new Map();
   const calls = [];
   const lookup = async (name, selected) =>
     selected === 'latest' ? { version: '1.0.0' } : registry.get(name) || null;
   await assert.rejects(
-    publishPackages([pkg, second], {
+    stagePackages([pkg, second], {
       lookup,
-      publish: async (p) => {
+      stage: async (p) => {
         calls.push(p.name);
         if (p.name === 'second') throw new Error('registry unavailable');
         registry.set(p.name, published(p));
@@ -47,9 +46,9 @@ test('a partial multi-package publication resumes only the remaining package', a
     }),
     /registry unavailable/
   );
-  await publishPackages([pkg, second], {
+  await stagePackages([pkg, second], {
     lookup,
-    publish: async (p) => {
+    stage: async (p) => {
       calls.push(p.name);
       registry.set(p.name, published(p));
     },
@@ -57,53 +56,27 @@ test('a partial multi-package publication resumes only the remaining package', a
   assert.deepEqual(calls, ['example', 'second', 'second']);
 });
 
-test('conflicting bytes and channel regression never reach npm publish', async () => {
+test('conflicting bytes and channel regression never reach npm', async () => {
   let calls = 0;
   await assert.rejects(
-    publishPackages([pkg], {
+    stagePackages([pkg], {
       lookup: async () => published({ ...pkg, integrity: 'sha512-other' }),
-      publish: async () => {
+      stage: async () => {
         calls++;
       },
     }),
     /Conflicting/
   );
   await assert.rejects(
-    publishPackages([pkg], {
+    stagePackages([pkg], {
       lookup: async (_name, selected) => (selected === 'latest' ? { version: '3.0.0' } : null),
-      publish: async () => {
+      stage: async () => {
         calls++;
       },
     }),
     /backward/
   );
   assert.equal(calls, 0);
-});
-
-test('an unconfirmed publish fails, preserving the selected version for recovery', async () => {
-  await assert.rejects(
-    publishPackages([pkg], {
-      lookup: async () => null,
-      publish: async () => {},
-      poll: { intervalMs: 0, attempts: 3, sleep: async () => {} },
-    }),
-    /not confirmed/
-  );
-});
-
-test('a version hidden by npm validation is awaited, not treated as a failure', async () => {
-  let lookups = 0;
-  const sleeps = [];
-  const lookup = async (_name, selected) => {
-    if (selected === 'latest') return { version: '1.0.0' };
-    return ++lookups > 3 ? published(pkg) : null;
-  };
-  await publishPackages([pkg], {
-    lookup,
-    publish: async () => {},
-    poll: { intervalMs: 5, attempts: 10, sleep: async (ms) => sleeps.push(ms) },
-  });
-  assert.deepEqual(sleeps, [5, 5]);
 });
 
 test('waitUntilVisible stops after the configured attempts', async () => {
@@ -122,23 +95,19 @@ test('waitUntilVisible stops after the configured attempts', async () => {
 
 test('a prerelease under latest moves the tag of its line, never backward', async () => {
   const alpha = { ...pkg, version: '2.0.0-alpha.5' };
-  const tags = { latest: { version: '2.0.0-alpha.4' }, alpha: { version: '2.0.0-alpha.1' } };
-  let registry = null;
+  const tags = { latest: { version: '2.0.0-alpha.5' }, alpha: { version: '2.0.0-alpha.1' } };
   const moved = [];
   const options = {
-    lookup: async (_name, selected) => (selected === alpha.version ? registry : tags[selected] ?? null),
-    publish: async (p) => {
-      registry = published(p);
-    },
+    lookup: async (_name, selected) => tags[selected] ?? null,
     tag: async (p, tag) => {
       moved.push(`${tag}@${p.version}`);
       tags[tag] = { version: p.version };
     },
     prereleaseTags: ['next', 'rc', 'alpha'],
   };
-  await publishPackages([alpha], options);
+  await moveLineTags([alpha], options);
   assert.deepEqual(moved, ['alpha@2.0.0-alpha.5']);
-  await publishPackages([alpha], options);
+  await moveLineTags([alpha], options);
   assert.deepEqual(moved, ['alpha@2.0.0-alpha.5']);
 });
 
@@ -148,4 +117,41 @@ test('only a prerelease of a known line under latest has a line tag', () => {
   assert.equal(lineTag({ version: '2.0.0-rc.1', npmTag: 'rc' }, lines), null);
   assert.equal(lineTag({ version: '2.0.0', npmTag: 'latest' }, lines), null);
   assert.equal(lineTag({ version: '2.0.0-snapshot.gha.1', npmTag: 'latest' }, lines), null);
+});
+
+test('a staged version with a printed id yields the id', () => {
+  const out = stageOutcome({ status: 0, stdout: 'Staged. Stage ID: stg_8f3k2j1\n' }, 'p@1.0.0');
+  assert.deepEqual(out, { state: 'staged', id: 'stg_8f3k2j1' });
+});
+
+test('a staged version with no printed id is still staged', () => {
+  assert.deepEqual(stageOutcome({ status: 0, stdout: 'done\n' }, 'p@1.0.0'), { state: 'staged', id: '' });
+});
+
+test('E409 on a resume counts as already staged', () => {
+  const out = stageOutcome({ status: 1, stderr: 'npm error code E409\n' }, 'p@1.0.0', { resume: true });
+  assert.deepEqual(out, { state: 'already', id: '' });
+});
+
+test('E409 on a publish run fails and names the resume operation and the stage checks', () => {
+  const failure = (error) =>
+    /resume operation/.test(error.message) &&
+    /npm stage list/.test(error.message) &&
+    /node scripts\/release\/verify-staged\.cjs <stage-id>/.test(error.message);
+  assert.throws(() => stageOutcome({ status: 1, stderr: 'npm error code E409\n' }, 'p@1.0.0'), failure);
+});
+
+test('any other failure stops the job', () => {
+  assert.throws(
+    () => stageOutcome({ status: 1, stderr: 'npm error code E403\n' }, 'p@1.0.0', { resume: true }),
+    /npm stage publish failed for p@1.0.0/
+  );
+});
+
+test('only publish and resume stage a version', () => {
+  requireStagingOperation('publish');
+  requireStagingOperation('resume');
+  for (const operation of ['dry-run', 'complete', '', undefined]) {
+    assert.throws(() => requireStagingOperation(operation), /does not stage a version/);
+  }
 });

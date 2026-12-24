@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
-const { packageDirsOf, bundledPackages, blockingAdvisories } = require('./audit-bundled.cjs');
+const { packageDirsOf, bundledPackages, knownAdvisories } = require('./audit-bundled.cjs');
 
 test('packageDirsOf names each package under node_modules, scoped or not, nested or not', () => {
   const dirs = packageDirsOf({
@@ -43,21 +43,36 @@ const service = (table) => async (_url, init) => {
 const ws = [{ name: 'ws', version: '1.0.0' }];
 const quick = (fetchImpl, extra = {}) => ({ fetchImpl, sleep: noSleep, timeoutMs: 50, ...extra });
 
-test('a high advisory blocks and names the package', async () => {
+test('a high advisory fails and names the package', async () => {
   const fake = service({ ws: [{ severity: 'high', title: 'seeded', url: 'u' }] });
-  const found = await blockingAdvisories(ws, quick(fake));
+  const found = await knownAdvisories(ws, quick(fake));
   assert.equal(found.length, 1);
   assert.equal(found[0].name, 'ws');
 });
 
-test('a critical advisory blocks', async () => {
+test('a critical advisory fails', async () => {
   const fake = service({ x: [{ severity: 'critical', title: 't', url: 'u' }] });
-  assert.equal((await blockingAdvisories([{ name: 'x', version: '1.0.0' }], quick(fake))).length, 1);
+  assert.equal((await knownAdvisories([{ name: 'x', version: '1.0.0' }], quick(fake))).length, 1);
 });
 
-test('moderate and low advisories do not block', async () => {
-  const fake = service({ ws: [{ severity: 'moderate', title: 't', url: 'u' }, { severity: 'low', title: 't', url: 'u' }] });
-  assert.deepEqual(await blockingAdvisories(ws, quick(fake)), []);
+test('severity is compared without regard to case', async () => {
+  const fake = service({ ws: [{ severity: 'HIGH', title: 't', url: 'u' }] });
+  assert.equal((await knownAdvisories(ws, quick(fake))).length, 1);
+});
+
+test('a low advisory fails', async () => {
+  const fake = service({ ws: [{ severity: 'low', title: 't', url: 'u' }] });
+  assert.equal((await knownAdvisories(ws, quick(fake))).length, 1);
+});
+
+test('a moderate advisory fails', async () => {
+  const fake = service({ ws: [{ severity: 'moderate', title: 't', url: 'u' }] });
+  assert.equal((await knownAdvisories(ws, quick(fake))).length, 1);
+});
+
+test('an advisory with an unknown severity string fails', async () => {
+  const fake = service({ ws: [{ severity: 'informational', title: 't', url: 'u' }] });
+  assert.equal((await knownAdvisories(ws, quick(fake))).length, 1);
 });
 
 test('all packages go out in one request', async () => {
@@ -68,7 +83,7 @@ test('all packages go out in one request', async () => {
     sent = JSON.parse(init.body);
     return answer({});
   };
-  await blockingAdvisories([...ws, { name: 'zod', version: '2.0.0' }, { name: 'zod', version: '3.0.0' }], quick(fake));
+  await knownAdvisories([...ws, { name: 'zod', version: '2.0.0' }, { name: 'zod', version: '3.0.0' }], quick(fake));
   assert.equal(calls, 1);
   assert.deepEqual(sent, { ws: ['1.0.0'], zod: ['2.0.0', '3.0.0'] });
 });
@@ -80,7 +95,7 @@ test('a request that does not answer in time fails after its retries', async () 
       calls++;
       init.signal.addEventListener('abort', () => reject(init.signal.reason));
     });
-  await assert.rejects(blockingAdvisories(ws, quick(hang, { timeoutMs: 10 })), /did not answer/);
+  await assert.rejects(knownAdvisories(ws, quick(hang, { timeoutMs: 10 })), /did not answer/);
   assert.equal(calls, 3);
 });
 
@@ -88,14 +103,14 @@ test('a 5xx answer is retried and a later good answer is used', async () => {
   const replies = [answer({}, 503), answer({}, 429), answer({ ws: [{ severity: 'high', title: 't', url: 'u' }] })];
   const waits = [];
   const fake = async () => replies.shift();
-  const found = await blockingAdvisories(ws, { fetchImpl: fake, sleep: async (ms) => void waits.push(ms) });
+  const found = await knownAdvisories(ws, { fetchImpl: fake, sleep: async (ms) => void waits.push(ms) });
   assert.equal(found.length, 1);
   assert.deepEqual(waits, [1000, 2000]);
 });
 
 test('a 5xx answer that does not clear fails', async () => {
   const fake = async () => answer({}, 502);
-  await assert.rejects(blockingAdvisories(ws, quick(fake)), /502/);
+  await assert.rejects(knownAdvisories(ws, quick(fake)), /502/);
 });
 
 test('a 4xx answer fails at once', async () => {
@@ -104,13 +119,13 @@ test('a 4xx answer fails at once', async () => {
     calls++;
     return answer({}, 400);
   };
-  await assert.rejects(blockingAdvisories(ws, quick(fake)), /400/);
+  await assert.rejects(knownAdvisories(ws, quick(fake)), /400/);
   assert.equal(calls, 1);
 });
 
 test('a 200 with an error body fails', async () => {
   for (const body of [{ error: 'rate limited' }, [], null, 'ok', { ws: 'none' }, { ws: [{ title: 'no severity' }] }]) {
-    await assert.rejects(blockingAdvisories(ws, quick(async () => answer(body))), /advisory service answered with/, JSON.stringify(body));
+    await assert.rejects(knownAdvisories(ws, quick(async () => answer(body))), /advisory service answered with/, JSON.stringify(body));
   }
 });
 
@@ -122,5 +137,5 @@ test('a 200 with malformed JSON fails', async () => {
       throw new SyntaxError('Unexpected token <');
     },
   });
-  await assert.rejects(blockingAdvisories(ws, quick(fake)), /unreadable JSON/);
+  await assert.rejects(knownAdvisories(ws, quick(fake)), /unreadable JSON/);
 });

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Fails when a third-party package that ships inside the published tarball
- * has a known advisory of severity high or critical.
+ * has a known advisory, whatever its severity.
  *
  * The package list is read from the build, not written by hand: esbuild is
  * run with `--metafile-dir`, which lists every file that went into each
@@ -12,7 +12,7 @@
  *
  * The list goes to the npm registry advisory service in one request. The
  * service answers with the advisories of each name, and the script fails on
- * severity high or critical. A request that times out, fails, or gets an
+ * any advisory. A request that times out, fails, or gets an
  * answer of another shape fails the script too.
  *
  *   node scripts/release/audit-bundled.cjs               # after `yarn install`
@@ -25,7 +25,6 @@ const path = require('node:path');
 
 const repoRoot = path.resolve(__dirname, '..', '..');
 const ADVISORY_URL = 'https://registry.npmjs.org/-/npm/v1/security/advisories/bulk';
-const BLOCKING = new Set(['high', 'critical']);
 
 /** The `node_modules/<package>` directories named by a metafile's inputs. */
 function packageDirsOf(metafile) {
@@ -124,55 +123,53 @@ async function requestAdvisories(packages, { fetchImpl = fetch, timeoutMs = TIME
   throw failure;
 }
 
-/** The blocking advisories: `[{ name, versions, advisory }]`. */
-async function blockingAdvisories(packages, options) {
+/** Every known advisory of the packages: `[{ name, versions, advisory }]`. */
+async function knownAdvisories(packages, options) {
   const answer = await requestAdvisories(packages, options);
-  const blocking = [];
+  const found = [];
   for (const [name, list] of Object.entries(answer)) {
     const versions = packages.filter((p) => p.name === name).map((p) => p.version);
     for (const advisory of list) {
-      if (BLOCKING.has(advisory.severity)) blocking.push({ name, versions, advisory });
+      found.push({ name, versions, advisory });
     }
   }
-  return blocking;
+  return found;
 }
 
-function currentBundle() {
+/** The esbuild metafile of each bundle, from a fresh build into a scratch directory. */
+function buildMetafiles() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'detox-audit-meta-'));
   try {
     execFileSync(process.execPath, [path.join(repoRoot, 'esbuild.config.js'), '--metafile-dir', dir], {
       cwd: repoRoot,
       stdio: ['ignore', 'ignore', 'inherit'],
     });
-    const metafiles = fs.readdirSync(dir).map((file) => readJson(path.join(dir, file)));
-    return [...bundledPackages(metafiles), ...declaredPackages()];
+    return fs.readdirSync(dir).map((file) => readJson(path.join(dir, file)));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }
 
-function describe({ name, versions, advisory }) {
-  return `${name}@${versions.join(', ')}: ${advisory.severity} — ${advisory.title} (${advisory.url})`;
-}
-
 async function main(argv) {
-  const packages = currentBundle();
-  console.log(`audit-bundled: ${packages.length} packages in the tarball: ${packages.map((p) => `${p.name}@${p.version}`).join(', ')}`);
-
+  // Loaded here because these modules read the exports of this one.
+  const { auditCurrentBundle } = require('./evidence.cjs');
   if (argv.includes('--self-check')) {
-    const seeded = await blockingAdvisories([{ name: 'ws', version: '8.17.0' }]);
-    if (seeded.length === 0) throw new Error('self-check: ws@8.17.0 raised no high or critical advisory');
-    console.log(`self-check: seeded ws@8.17.0 is refused (${seeded.length} blocking advisories)`);
+    const seeded = await knownAdvisories([{ name: 'ws', version: '8.17.0' }]);
+    if (seeded.length === 0) throw new Error('self-check: ws@8.17.0 raised no advisory');
+    console.log(`self-check: seeded ws@8.17.0 is refused (${seeded.length} advisories)`);
   }
-
-  const blocking = await blockingAdvisories(packages);
-  if (blocking.length > 0) {
-    console.error('audit-bundled: FAIL — high or critical advisories in packages shipped in the tarball:');
-    for (const entry of blocking) console.error(`  ${describe(entry)}`);
-    process.exit(1);
-  }
-  console.log('audit-bundled: PASS — no high or critical advisory in the packages shipped in the tarball');
+  if (!(await auditCurrentBundle())) process.exit(1);
 }
+
+module.exports = {
+  ADVISORY_URL,
+  packageDirsOf,
+  bundledPackages,
+  declaredPackages,
+  knownAdvisories,
+  requestAdvisories,
+  buildMetafiles,
+};
 
 if (require.main === module) {
   main(process.argv.slice(2)).catch((err) => {
@@ -180,5 +177,3 @@ if (require.main === module) {
     process.exit(1);
   });
 }
-
-module.exports = { packageDirsOf, bundledPackages, blockingAdvisories, requestAdvisories };

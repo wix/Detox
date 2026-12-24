@@ -45,4 +45,10 @@ function registryVersion(name, selected, options = {}) {
   );
 }
 
-module.exports = { jsonRequest, githubClient, registryVersion };
+/** The publication time of each version, from the full registry document. */
+async function registryTimes(name, options = {}) {
+  const document = await jsonRequest(`https://registry.npmjs.org/${encodeURIComponent(name)}`, options);
+  return document?.time ?? {};
+}
+
+module.exports = { jsonRequest, githubClient, registryVersion, registryTimes };

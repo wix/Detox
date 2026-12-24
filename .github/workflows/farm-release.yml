@@ -1,18 +1,18 @@
 name: Farm release update
 
-# After each npm publish of the Release workflow, both farm nodes (m1max,
-# m1pro) take the published tarball, so the farm runs the newest release.
+# When a released version is public and completed by the Release workflow, both farm
+# nodes (m1max, m1pro) take the published tarball, so the farm runs the newest release.
+# The Release workflow calls this workflow with the version; a manual run takes it as an input.
 # The deploy job uses the concurrency group of the farm e2e job: while a pull
 # request runs on the farm, GitHub holds this job and starts it when the farm
 # is free. A deploy drains a node, so it never runs beside a suite.
-# The Release workflow names its run `<operation> Detox <version|kind> by @<actor>`
-# (run-name in release.yml). Only a publish of a release carries a version in that title;
-# a resume does not, so its version is the tag of the GitHub release the run created.
-# A manual run takes the version as an input.
 on:
-  workflow_run:
-    workflows: [Release]
-    types: [completed]
+  workflow_call:
+    inputs:
+      version:
+        description: 'Published version of @jensoft-net/detox to deploy'
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       version:
@@ -29,21 +29,7 @@ env:
 jobs:
   resolve:
     name: Published tarball
-    # A workflow_run event always runs the workflow file of the default branch.
-    # Only a successful, manually started Release run on this repository's default branch counts.
-    if: >-
-      github.repository == 'JenSoftNet/Detox' &&
-      (
-        (github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch) ||
-        (
-          github.event_name == 'workflow_run' &&
-          github.event.workflow_run.conclusion == 'success' &&
-          github.event.workflow_run.event == 'workflow_dispatch' &&
-          github.event.workflow_run.head_branch == github.event.repository.default_branch &&
-          github.event.workflow_run.head_repository.full_name == github.repository &&
-          (startsWith(github.event.workflow_run.display_title, 'publish Detox ') || startsWith(github.event.workflow_run.display_title, 'resume Detox '))
-        )
-      )
+    if: github.repository == 'JenSoftNet/Detox' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -52,29 +38,11 @@ jobs:
     steps:
       - id: version
         env:
-          GH_TOKEN: ${{ github.token }}
-          EVENT: ${{ github.event_name }}
           INPUT_VERSION: ${{ inputs.version }}
-          TITLE: ${{ github.event.workflow_run.display_title }}
-          STARTED: ${{ github.event.workflow_run.run_started_at }}
         run: |
           semver='[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?'
-          version=
-          if [ "$EVENT" = workflow_dispatch ]; then
-            version=$INPUT_VERSION
-          elif [[ $TITLE =~ ^publish\ Detox\ ($semver)\ by\ @ ]]; then
-            version=${BASH_REMATCH[1]}
-          elif [[ $TITLE =~ ^resume\ Detox\ .*\ by\ @ ]]; then
-            # A snapshot creates no GitHub release, so only a release resume finds a tag.
-            version=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=5" |
-              jq -r --arg s "$STARTED" '[.[] | select(.created_at >= $s)] | first | .tag_name // empty')
-          fi
-          if [ -z "$version" ]; then
-            echo "::notice::No release version in \"$TITLE\": nothing to deploy"
-            exit 0
-          fi
-          [[ $version =~ ^$semver$ ]] || { echo "::error::Not a version: $version"; exit 1; }
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          [[ $INPUT_VERSION =~ ^$semver$ ]] || { echo "::error::Not a version: $INPUT_VERSION"; exit 1; }
+          echo "version=$INPUT_VERSION" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8
         if: steps.version.outputs.version
       - id: pack

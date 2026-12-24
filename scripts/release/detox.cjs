@@ -24,6 +24,7 @@ module.exports = {
         'local-cli/cli.js',
         'runners/jest/index.d.ts',
         'dist/index.js',
+        'dist/sbom.cdx.json',
         'dist/index.d.ts',
         'dist/client.d.ts',
         'dist/server.d.ts',

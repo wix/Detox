@@ -39,6 +39,9 @@ runs:
     - name: Build JS
       shell: bash
       run: yarn build && yarn build:types
+    - name: Write component list
+      shell: bash
+      run: node scripts/release/components.cjs write detox/dist/sbom.cdx.json
     - name: Validate versioned documentation
       if: inputs.documentation-version != ''
       shell: bash

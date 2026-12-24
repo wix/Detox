@@ -55,6 +55,21 @@ function isHelperCookie(value) {
   return value && typeof value === 'object' && typeof value.pid === 'number';
 }
 
+// The component list in the tarball names the third-party packages the bundles inline: the same
+// ones the esbuild metafiles of a fresh build name, with the lockfile's versions.
+function assertComponentList(packageRoot) {
+  const { SBOM_FILE, componentsFromSbom, currentComponents, sameComponents } = require('./release/components.cjs');
+  const file = path.join(packageRoot, SBOM_FILE);
+  if (!fs.existsSync(file)) fail(`the tarball does not ship ${SBOM_FILE}`);
+  const listed = componentsFromSbom(readJson(file));
+  const actual = currentComponents(repoRoot);
+  if (!sameComponents(actual, listed)) {
+    const name = (item) => `${item.name}@${item.version}`;
+    fail(`${SBOM_FILE} does not match the bundle inputs: listed [${listed.map(name).join(', ')}], built [${actual.map(name).join(', ')}]`);
+  }
+  console.log(`verify-pack component list: ${listed.map((item) => `${item.name}@${item.version}`).join(', ') || 'none'}`);
+}
+
 function run(cmd, args, opts) {
   return execFileSync(cmd, args, { encoding: 'utf8', ...opts });
 }
@@ -184,6 +199,7 @@ try {
     fail(`installing the tarball must put exactly one package in node_modules, found: ${installedPackages.join(', ')}`);
   }
   assertNoBareImports(path.join(project, 'node_modules', 'detox'));
+  assertComponentList(path.join(project, 'node_modules', 'detox'));
 
   // Debugging symbols: the bundles a user executes in
   // their own test process — the compat surface, the client, and the jest
