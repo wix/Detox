@@ -26,6 +26,8 @@ Detox-specific policy lives in `detox.cjs`, so the two copies can later be compa
 
 Snapshots skip steps 2 and 4: they get a `<base>-snapshot.gha.<run_id>` version and the `snapshot` dist-tag only.
 
+After a publish of a release, `farm-release.yml` deploys the published tarball to the farm nodes. The farm e2e job also returns the nodes to the newest release (`scripts/farm/pack-release.sh`) after its tests, so a free farm never runs a branch build.
+
 ## One-time configuration
 
 1. Create the GitHub environment `npm-release`, restricted to the `master` branch.

@@ -314,6 +314,7 @@ jobs:
           tags: tag:ci
       # Both nodes in parallel; the step fails when either deploy fails.
       - name: Deploy the tarball to the farm
+        id: deploy
         run: |
           set -o pipefail
           deploy() { FARM_URL=$2 DETOX_SERVER_TOKEN=$3 scripts/farm/deploy.sh farm/*.tgz 2>&1 | sed -u "s/^/[$1] /"; }
@@ -398,6 +399,26 @@ jobs:
             detox/test/artifacts/
             detox/test/e2e-results.json
           if-no-files-found: ignore
+      # A free farm runs the newest npm release, not the build of the last branch.
+      # This step runs inside the farm's concurrency slot, so it never drains a node under another run.
+      - name: Return the farm to the newest release
+        if: always() && steps.deploy.outcome != 'skipped'
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          version=$(scripts/farm/pack-release.sh farm-release)
+          echo "Newest release: $version"
+          deploy() { FARM_URL=$2 DETOX_SERVER_TOKEN=$3 scripts/farm/deploy.sh farm-release/*.tgz 2>&1 | sed -u "s/^/[$1] /"; }
+          deploy m1max "$FARM_M1MAX_URL" "$M1MAX_TOKEN" & m1max=$!
+          deploy m1pro "$FARM_M1PRO_URL" "$M1PRO_TOKEN" & m1pro=$!
+          rc=0
+          wait "$m1max" || rc=1
+          wait "$m1pro" || rc=1
+          [ "$rc" = 0 ] || echo "::warning::The farm still runs this branch's build: the return to $version failed"
+          exit "$rc"
+        env:
+          M1MAX_TOKEN: ${{ secrets.DETOX_SERVER_TOKEN }}
+          M1PRO_TOKEN: ${{ secrets.DETOX_SERVER_TOKEN_M1PRO }}
 
   # Same name as farm-e2e: the release gate reads the job of this name that succeeded.
   # The release takes ios-framework from this run, so it is copied from the reused run.

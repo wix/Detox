@@ -1,0 +1,165 @@
+name: Farm release update
+
+# After each npm publish of the Release workflow, both farm nodes (m1max,
+# m1pro) take the published tarball, so the farm runs the newest release.
+# The deploy job uses the concurrency group of the farm e2e job: while a pull
+# request runs on the farm, GitHub holds this job and starts it when the farm
+# is free. A deploy drains a node, so it never runs beside a suite.
+# The Release workflow names its run `<operation> Detox <version|kind> by @<actor>`
+# (run-name in release.yml). Only a publish of a release carries a version in that title;
+# a resume does not, so its version is the tag of the GitHub release the run created.
+# A manual run takes the version as an input.
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Published version of @jensoft-net/detox to deploy (for example 21.0.0-alpha.11)'
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  PACKAGE: '@jensoft-net/detox'
+  FARM_PACKAGE: '@jensoft-net/detox'
+
+jobs:
+  resolve:
+    name: Published tarball
+    # A workflow_run event always runs the workflow file of the default branch.
+    # Only a successful, manually started Release run on this repository's default branch counts.
+    if: >-
+      github.repository == 'JenSoftNet/Detox' &&
+      (
+        (github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch) ||
+        (
+          github.event_name == 'workflow_run' &&
+          github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.event == 'workflow_dispatch' &&
+          github.event.workflow_run.head_branch == github.event.repository.default_branch &&
+          github.event.workflow_run.head_repository.full_name == github.repository &&
+          (startsWith(github.event.workflow_run.display_title, 'publish Detox ') || startsWith(github.event.workflow_run.display_title, 'resume Detox '))
+        )
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.pack.outputs.version }}
+      integrity: ${{ steps.pack.outputs.integrity }}
+    steps:
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          TITLE: ${{ github.event.workflow_run.display_title }}
+          STARTED: ${{ github.event.workflow_run.run_started_at }}
+        run: |
+          semver='[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?'
+          version=
+          if [ "$EVENT" = workflow_dispatch ]; then
+            version=$INPUT_VERSION
+          elif [[ $TITLE =~ ^publish\ Detox\ ($semver)\ by\ @ ]]; then
+            version=${BASH_REMATCH[1]}
+          elif [[ $TITLE =~ ^resume\ Detox\ .*\ by\ @ ]]; then
+            # A snapshot creates no GitHub release, so only a release resume finds a tag.
+            version=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=5" |
+              jq -r --arg s "$STARTED" '[.[] | select(.created_at >= $s)] | first | .tag_name // empty')
+          fi
+          if [ -z "$version" ]; then
+            echo "::notice::No release version in \"$TITLE\": nothing to deploy"
+            exit 0
+          fi
+          [[ $version =~ ^$semver$ ]] || { echo "::error::Not a version: $version"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8
+        if: steps.version.outputs.version
+      - id: pack
+        if: steps.version.outputs.version
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          scripts/farm/pack-release.sh farm "$VERSION" >/dev/null
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "integrity=$(npm view "$PACKAGE@$VERSION" dist.integrity)" >> "$GITHUB_OUTPUT"
+      - if: steps.pack.outputs.version
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: detox-release-tarball
+          path: farm/*.tgz
+          if-no-files-found: error
+
+  farm-update:
+    name: Update the m1max farm
+    needs: resolve
+    if: needs.resolve.outputs.version
+    runs-on: ubuntu-latest
+    environment: m1max-farm
+    # Same group as the farm e2e job: one run at a time on the farm, queued, never cancelled.
+    concurrency:
+      group: m1max-farm
+      cancel-in-progress: false
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      FARM_M1MAX_URL: http://100.103.34.36:8765
+      FARM_M1PRO_URL: http://100.77.149.103:8765
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8
+      - uses: actions/setup-node@65d868f8d4d85d7d4abb7de0875cde3fcc8798f5
+        with:
+          node-version-file: '.nvmrc'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: detox-release-tarball
+          path: farm
+      - name: Verify the tarball
+        env:
+          INTEGRITY: ${{ needs.resolve.outputs.integrity }}
+        run: |
+          packed="sha512-$(openssl dgst -sha512 -binary farm/*.tgz | base64 -w0)"
+          [ "$packed" = "$INTEGRITY" ] || { echo "::error::Integrity mismatch: expected $INTEGRITY, got $packed"; exit 1; }
+      - name: Join the tailnet
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ vars.TS_OIDC_CLIENT_ID }}
+          audience: ${{ vars.TS_OIDC_AUDIENCE }}
+          tags: tag:ci
+      # Both nodes in parallel; the step fails when either deploy fails.
+      - name: Deploy the tarball to the farm
+        run: |
+          set -o pipefail
+          deploy() { FARM_URL=$2 DETOX_SERVER_TOKEN=$3 scripts/farm/deploy.sh farm/*.tgz 2>&1 | sed -u "s/^/[$1] /"; }
+          # What the node reports now: the sha256 of the tarball it runs.
+          reported() { curl -fsS --max-time 10 -H "Authorization: Bearer $2" "$1/v1/farm/status" | jq -r .version; }
+          deploy m1max "$FARM_M1MAX_URL" "$M1MAX_TOKEN" & m1max=$!
+          deploy m1pro "$FARM_M1PRO_URL" "$M1PRO_TOKEN" & m1pro=$!
+          rc=0
+          r_m1max=updated; r_m1pro=updated
+          wait "$m1max" || { r_m1max=failed; rc=1; }
+          wait "$m1pro" || { r_m1pro=failed; rc=1; }
+          want=$(sha256sum farm/*.tgz | cut -d' ' -f1)
+          v_m1max=$(reported "$FARM_M1MAX_URL" "$M1MAX_TOKEN" || echo unreachable)
+          v_m1pro=$(reported "$FARM_M1PRO_URL" "$M1PRO_TOKEN" || echo unreachable)
+          echo "[m1max] reports $v_m1max"
+          echo "[m1pro] reports $v_m1pro"
+          {
+            echo "### Detox $VERSION on the farm"
+            echo
+            echo "Tarball sha256: \`$want\`"
+            echo
+            echo "| Node | Result | Reports |"
+            echo "| --- | --- | --- |"
+            echo "| m1max | $r_m1max | \`$v_m1max\` |"
+            echo "| m1pro | $r_m1pro | \`$v_m1pro\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
+        env:
+          VERSION: ${{ needs.resolve.outputs.version }}
+          M1MAX_TOKEN: ${{ secrets.DETOX_SERVER_TOKEN }}
+          M1PRO_TOKEN: ${{ secrets.DETOX_SERVER_TOKEN_M1PRO }}
