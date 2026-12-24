@@ -78,7 +78,7 @@ jobs:
         if: inputs.operation == 'resume'
         id: resume
         run: node scripts/release/index.cjs resume-info
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: inputs.operation == 'resume'
         with:
           artifact-ids: ${{ steps.resume.outputs.artifact_id }}
@@ -93,7 +93,7 @@ jobs:
         if: inputs.operation != 'resume'
         id: plan
         run: node scripts/release/index.cjs plan
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: inputs.operation != 'resume' && steps.plan.outputs.native_run_id != ''
         with:
           name: ios-framework
@@ -142,7 +142,7 @@ jobs:
     steps:
       - name: Set release directory
         run: echo "RELEASE_DIR=$RUNNER_TEMP/release-artifacts" >> "$GITHUB_ENV"
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.prepare.outputs.artifact_id }}
           run-id: ${{ needs.prepare.outputs.source_run_id }}
@@ -178,7 +178,7 @@ jobs:
         with:
           node-version: '24.22.1'
           package-manager-cache: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.prepare.outputs.artifact_id }}
           run-id: ${{ needs.prepare.outputs.source_run_id }}
@@ -212,7 +212,7 @@ jobs:
         with:
           node-version: '24.22.1'
           package-manager-cache: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.prepare.outputs.artifact_id }}
           run-id: ${{ needs.prepare.outputs.source_run_id }}
@@ -251,7 +251,7 @@ jobs:
         with:
           node-version: '24.22.1'
           package-manager-cache: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.prepare.outputs.artifact_id }}
           run-id: ${{ needs.prepare.outputs.source_run_id }}
@@ -292,7 +292,7 @@ jobs:
         with:
           node-version: '24.22.1'
           package-manager-cache: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.prepare.outputs.artifact_id }}
           run-id: ${{ needs.prepare.outputs.source_run_id }}
