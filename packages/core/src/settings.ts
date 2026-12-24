@@ -5,9 +5,16 @@
  */
 import { z, ZodError } from 'zod';
 
+/** What a setting's validator offers a reader of the descriptor: it turns a
+ *  raw value (a flag or env string, or a config-file value) into `T`, or
+ *  throws. */
+export interface SettingSchema<T = unknown> {
+  parse(input: unknown): T;
+}
+
 export interface SettingDescriptor<T = unknown> {
   key: string;
-  schema: z.ZodType<T>;
+  schema: SettingSchema<T>;
   flag?: string;
   env?: string;
   /** No flag, env only, hidden from `--help` and the config schema — a
@@ -23,6 +30,29 @@ export interface SettingDescriptor<T = unknown> {
    *  check (an empty `DETOX_SERVER_TOKEN=` must not mean "auth off"). */
   strictEnv?: boolean;
   help?: string;
+}
+
+/** The library validator behind a descriptor's schema. */
+function validatorOf(schema: SettingSchema): z.ZodType {
+  if (!(schema instanceof z.ZodType)) {
+    throw new TypeError('A setting schema must be a validator built by the settings module.');
+  }
+  return schema;
+}
+
+/** The descriptor array with each `schema` typed as a `SettingSchema` of its
+ *  output — keys, flags, env names and help stay literal. This is the type
+ *  a published declaration shows. */
+export type PublicSettings<D extends readonly SettingDescriptor[]> = {
+  readonly [I in keyof D]: D[I] extends SettingDescriptor<infer T>
+    ? { readonly [K in keyof D[I] as K extends 'schema' ? never : K]: D[I][K] } & {
+        readonly schema: SettingSchema<T>;
+      }
+    : never;
+};
+
+export function publicSettings<const D extends readonly SettingDescriptor[]>(descriptors: D): PublicSettings<D> {
+  return descriptors as PublicSettings<D>;
 }
 
 function getFlag(argv: readonly string[], flag: string): string | undefined {
@@ -104,7 +134,7 @@ export function resolveSection<const D extends readonly SettingDescriptor[]>(
       sources[descriptor.key] = picked.source;
     }
   }
-  const shape = Object.fromEntries(descriptors.map((d) => [d.key, d.schema.optional()]));
+  const shape = Object.fromEntries(descriptors.map((d) => [d.key, validatorOf(d.schema).optional()]));
   try {
     return z.strictObject(shape).parse(raw) as InferSection<D>;
   } catch (err) {
@@ -131,7 +161,7 @@ export function configShape<const D extends readonly SettingDescriptor[]>(
   descriptors: D,
 ): { [K in keyof InferSection<D>]: z.ZodOptional<z.ZodType<InferSection<D>[K]>> } {
   const shape = Object.fromEntries(
-    descriptors.filter((d) => !d.internal && !d.noConfigKey).map((d) => [d.key, d.schema.optional()]),
+    descriptors.filter((d) => !d.internal && !d.noConfigKey).map((d) => [d.key, validatorOf(d.schema).optional()]),
   );
   return shape as { [K in keyof InferSection<D>]: z.ZodOptional<z.ZodType<InferSection<D>[K]>> };
 }

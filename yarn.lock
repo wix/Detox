@@ -2128,8 +2128,8 @@ __metadata:
     "@detox-remote/protocol": "workspace:*"
     "@detox-remote/server": "workspace:*"
     detox-relay: "workspace:*"
-    ws: "npm:^8.18.0"
-    zod: "npm:^4.4.3"
+    ws: "npm:8.23.4"
+    zod: "npm:^4.6.7"
   languageName: unknown
   linkType: soft
 
@@ -2138,8 +2138,8 @@ __metadata:
   resolution: "@detox-remote/core@workspace:packages/core"
   dependencies:
     typescript: "npm:^5.3.0"
-    ws: "npm:^8.18.0"
-    zod: "npm:^4.4.3"
+    ws: "npm:8.23.4"
+    zod: "npm:^4.6.7"
   languageName: unknown
   linkType: soft
 
@@ -2179,8 +2179,8 @@ __metadata:
     "@detox-remote/perfetto": "workspace:*"
     "@detox-remote/protocol": "workspace:*"
     typescript: "npm:^5.3.0"
-    ws: "npm:^8.18.0"
-    zod: "npm:^4.4.3"
+    ws: "npm:8.23.4"
+    zod: "npm:^4.6.7"
   languageName: unknown
   linkType: soft
 
@@ -3533,8 +3533,8 @@ __metadata:
     "@detox-remote/core": "workspace:*"
     "@detox-remote/protocol": "workspace:*"
     react-native: "npm:0.85.2"
-    ws: "npm:^8.18.0"
-    zod: "npm:^4.4.3"
+    ws: "npm:8.23.4"
+    zod: "npm:^4.6.7"
   peerDependencies:
     jest: 30.x.x || 29.x.x || 28.x.x || ^27.2.5
   peerDependenciesMeta:
@@ -11110,8 +11110,8 @@ __metadata:
     "@detox-remote/core": "workspace:*"
     "@detox-remote/protocol": "workspace:*"
     "@detox-remote/server": "workspace:*"
-    ws: "npm:^8.18.0"
-    zod: "npm:^4.4.3"
+    ws: "npm:8.23.4"
+    zod: "npm:^4.6.7"
   languageName: unknown
   linkType: soft
 
@@ -24265,7 +24265,7 @@ __metadata:
     typescript-eslint: "npm:^8.47.0"
     unified: "npm:^10.1.0"
     vitest: "npm:^4.0.18"
-    ws: "npm:^8.18.0"
+    ws: "npm:8.23.4"
     zx: "npm:^8.0.0"
   languageName: unknown
   linkType: soft
@@ -28525,6 +28525,21 @@ __metadata:
   languageName: node
   linkType: hard
 
+"ws@npm:8.23.4":
+  version: 8.23.4
+  resolution: "ws@npm:8.23.4"
+  peerDependencies:
+    bufferutil: ^4.0.1
+    utf-8-validate: ">=5.0.2"
+  peerDependenciesMeta:
+    bufferutil:
+      optional: true
+    utf-8-validate:
+      optional: true
+  checksum: 10/8c491cbd069c15942d404a97bc1682f00df530ae5641f5f39f54f96d59647018d9fd9d6392aa66bba8bca94a5e21fcfdd24374ebb0c0ee46fd9ded5bbdf1e0b9
+  languageName: node
+  linkType: hard
+
 "ws@npm:^6.2.3":
   version: 6.2.3
   resolution: "ws@npm:6.2.3"
@@ -28561,21 +28576,6 @@ __metadata:
     utf-8-validate:
       optional: true
   checksum: 10/725964438d752f0ab0de582cd48d6eeada58d1511c3f613485b5598a83680bedac6187c765b0fe082e2d8cc4341fc57707c813ae780feee82d0c5efe6a4c61b6
-  languageName: node
-  linkType: hard
-
-"ws@npm:^8.18.0":
-  version: 8.21.3
-  resolution: "ws@npm:8.21.3"
-  peerDependencies:
-    bufferutil: ^4.0.1
-    utf-8-validate: ">=5.0.2"
-  peerDependenciesMeta:
-    bufferutil:
-      optional: true
-    utf-8-validate:
-      optional: true
-  checksum: 10/8856922c26fd2d106931c16310d9a0bc2d6d37ed8771352bfa0d2a36df0ab5cb1f6528c6db8213f3333cf4ce93925e56f13604df0454cb0d4289fef922bebcdd
   languageName: node
   linkType: hard
 
@@ -28797,10 +28797,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"zod@npm:^4.4.3":
-  version: 4.4.3
-  resolution: "zod@npm:4.4.3"
-  checksum: 10/804b9a42aa8f35f2b3c5a8dff906291cb749115f83ee2afe3576d70b5b5c53c965365c7f4967690647a9c54af9838ff232a85ff9577a0a36c44b68bc6cdefe36
+"zod@npm:^4.6.7":
+  version: 4.6.7
+  resolution: "zod@npm:4.6.7"
+  checksum: 10/3ca8b8d6bb401538e59504c543db629ea7beaa775e504c3f22269b406fdffbf1431c856d59a597bf66d8487e4d2be12b03a55d76fc2c63d9f046eae1ca173bca
   languageName: node
   linkType: hard
 

@@ -17,6 +17,8 @@ Detox-specific policy lives in `detox.cjs`, so the two copies can later be compa
    It takes `Detox-ios-*.tbz` from that farm run, the files the e2e tests ran on, and builds the JS and type files.
    Finally, it creates a local release commit, packs the tarball, validates their contents, and uploads everything as one artifact.
    A dry run stops here.
+   After the install step it also runs `node scripts/release/audit-bundled.cjs`: it fails when a package bundled into the tarball has an advisory of severity high or critical, and a version bump is the fix.
+   A fixed version younger than `npmMinimalAgeGate` is admitted by listing `name@version` (for example `ws@8.23.4`) under `npmPreapprovedPackages` in `.yarnrc.yml` and running `yarn up`.
 2. **Record**: pushes the release commit to `ci/update-version-<version>`.
 3. **Publish** (`ubuntu-24.04`, `id-token: write`): publishes the saved tarballs in order, without installing or rebuilding anything.
    npm scans each new version before exposing it, so the job polls the registry (up to 30 minutes per package) until the version is visible.

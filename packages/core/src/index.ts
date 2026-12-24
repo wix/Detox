@@ -51,5 +51,6 @@ export {
   toChildArgs,
   helpLines,
   SettingsError,
+  publicSettings,
 } from './settings';
-export type { SettingDescriptor, ResolveInput, InferSection } from './settings';
+export type { SettingDescriptor, SettingSchema, PublicSettings, ResolveInput, InferSection } from './settings';

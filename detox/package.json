@@ -46,14 +46,12 @@
     "prepack": "npm run clean && npm run build && node scripts/check_ios_framework.js",
     "postinstall": "node scripts/postinstall.js"
   },
-  "dependencies": {
-    "zod": "^4.4.3"
-  },
   "devDependencies": {
     "@detox-remote/core": "workspace:*",
     "@detox-remote/protocol": "workspace:*",
     "react-native": "0.85.2",
-    "ws": "^8.18.0"
+    "ws": "8.23.4",
+    "zod": "^4.6.7"
   },
   "peerDependencies": {
     "jest": "30.x.x || 29.x.x || 28.x.x || ^27.2.5"

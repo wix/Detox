@@ -15,6 +15,9 @@ runs:
       run: |
         corepack enable
         yarn install --immutable
+    - name: Audit bundled packages
+      shell: bash
+      run: node scripts/release/audit-bundled.cjs
     - name: Set version and generate documentation for stable releases
       shell: bash
       run: node scripts/release/index.cjs set-version

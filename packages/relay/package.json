@@ -9,8 +9,8 @@
     "@detox-remote/core": "workspace:*",
     "@detox-remote/protocol": "workspace:*",
     "@detox-remote/server": "workspace:*",
-    "ws": "^8.18.0",
-    "zod": "^4.4.3"
+    "ws": "8.23.4",
+    "zod": "^4.6.7"
   },
   "license": "MIT"
 }

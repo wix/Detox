@@ -64,6 +64,8 @@ jobs:
         env:
           DETOX_DISABLE_POD_INSTALL: true
           DETOX_DISABLE_POSTINSTALL: true
+      - name: Audit bundled packages
+        run: node scripts/release/audit-bundled.cjs
       - name: Lint
         run: yarn lint
       - name: Typecheck
@@ -97,3 +99,5 @@ jobs:
           DETOX_DISABLE_POD_INSTALL: true
           DETOX_DISABLE_POSTINSTALL: true
       - run: yarn build && yarn build:types
+      - name: Pack and install the tarball
+        run: node scripts/verify-pack.js

@@ -22,7 +22,11 @@
  *  - `detox/server` exposes the programmatic entry point — createServer;
  *  - the bin map serves `detox` and the file exists and is runnable;
  *  - the published `engines` equals the repo's own node pin;
- *  - the tarball declares zod and nothing else;
+ *  - the published manifest declares no dependencies and no optional
+ *    dependencies, and installing the tarball puts exactly one package in
+ *    node_modules;
+ *  - no published .d.ts, .js, .mjs or .cjs imports a bare specifier other
+ *    than a Node built-in, the package itself, or the optional jest peer;
  *  - the framework-cache verbs find the build scripts the tarball ships;
  *  - the doors a user runs inside their own process ship self-contained
  *    source maps, so a debugger steps into TypeScript rather than a bundle.
@@ -31,6 +35,8 @@ const { execFileSync, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+
+const { specifiersOf, isAllowedSpecifier } = require('./release/bare-imports.cjs');
 
 const repoRoot = path.resolve(__dirname, '..');
 
@@ -56,6 +62,37 @@ function run(cmd, args, opts) {
 function fail(message) {
   console.error(`verify-pack: FAIL — ${message}`);
   process.exit(1);
+}
+
+// Bare specifiers the published files may name besides Node built-ins and the
+// package itself: the optional jest peer and the packages that ship with it,
+// the app's own `react-native` (read inside a try/catch), and the two optional
+// native add-ons `ws` loads inside a try/catch.
+const ALLOWED_BARE = [/^react-native(?:\/|$)/, /^jest$/, /^jest-[\w-]+$/, /^@jest\//, /^bufferutil$/, /^utf-8-validate$/];
+
+function listFiles(dir) {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : listFiles(full);
+    return /\.(?:d\.ts|js|mjs|cjs)$/.test(entry.name) ? [full] : [];
+  });
+}
+
+/** Fails when a published file imports a package the install does not bring. */
+function assertNoBareImports(packageDir) {
+  const selfNames = [readJson(path.join(packageDir, 'package.json')).name];
+  const offenders = [];
+  for (const file of listFiles(packageDir)) {
+    for (const specifier of specifiersOf(fs.readFileSync(file, 'utf8'))) {
+      if (!selfNames.some((self) => isAllowedSpecifier(specifier, self, ALLOWED_BARE))) {
+        offenders.push(`${path.relative(packageDir, file)} -> ${specifier}`);
+      }
+    }
+  }
+  if (offenders.length > 0) {
+    fail(`published files import packages the install does not bring:\n  ${[...new Set(offenders)].join('\n  ')}`);
+  }
+  console.log('verify-pack imports probe: every import in the published files is a Node built-in, the package itself or the optional jest peer');
 }
 
 const packDest = fs.mkdtempSync(path.join(os.tmpdir(), 'detox-verify-pack-dest-'));
@@ -121,24 +158,32 @@ try {
     const helperServerBin = require('node:path').join(require('node:path').dirname(require.resolve('detox/package.json')), 'dist/server/cli.js');
     assert.equal(require('node:fs').existsSync(helperServerBin), true,
       'the detached local helper server bin must exist in the tarball');
-    // zod is declared because the published detox/server .d.ts names its
-    // types, and a .d.ts resolves against the consumer's node_modules.
-    // Everything else is bundled into dist/, so keep this list exact.
-    assert.deepEqual(Object.keys(manifest.dependencies || {}), ['zod'],
-      'the tarball must declare zod and nothing else');
+    // Everything else is bundled into dist/, so the manifest names no
+    // package a consumer must fetch. jest stays an optional peer.
+    for (const field of ['dependencies', 'optionalDependencies', 'bundleDependencies', 'bundledDependencies']) {
+      const value = manifest[field];
+      const empty = value === undefined || (Array.isArray(value) ? value.length === 0 : Object.keys(value).length === 0);
+      assert.equal(empty, true, 'the published manifest must not declare ' + field);
+    }
     console.log('verify-pack probe: all assertions passed');
   `;
-  const out = run('node', ['-e', probe], { cwd: project });
-  process.stdout.write(out);
+  const probed = spawnSync('node', ['-e', probe], { cwd: project, encoding: 'utf8' });
+  if (probed.status !== 0) {
+    // The assertion's own message; a stack trace adds nothing to it.
+    const message = /^(?:AssertionError|Error)(?: \[[^\]]*\])?: (.*)$/m.exec(probed.stderr);
+    fail(message ? message[1] : probed.stderr.trim().split('\n').pop());
+  }
+  process.stdout.write(probed.stdout);
 
   // The same claim from the outside (npm's bookkeeping dotfiles aside).
   const installedPackages = fs
     .readdirSync(path.join(project, 'node_modules'))
     .filter((entry) => !entry.startsWith('.'))
     .sort();
-  if (installedPackages.join(',') !== 'detox,zod') {
-    fail(`installing the tarball pulled in more than detox and zod: ${installedPackages.join(', ')}`);
+  if (installedPackages.join(',') !== 'detox') {
+    fail(`installing the tarball must put exactly one package in node_modules, found: ${installedPackages.join(', ')}`);
   }
+  assertNoBareImports(path.join(project, 'node_modules', 'detox'));
 
   // Debugging symbols: the bundles a user executes in
   // their own test process — the compat surface, the client, and the jest
@@ -192,17 +237,20 @@ try {
     }
   }
   // A real run of the one verb that builds nothing: it must find its scripts,
-  // report the cache it cleaned, and touch only the scratch home.
-  const cleaned = spawnSync('node', [installedBin, 'clean-framework-cache'], {
-    cwd: project,
-    env: { ...process.env, HOME: scratchHome },
-    encoding: 'utf8',
-  });
-  if (cleaned.status !== 0) {
-    fail(`clean-framework-cache failed from the installed tarball:\n${cleaned.stdout}${cleaned.stderr}`);
-  }
-  if (!cleaned.stdout.includes(path.join(scratchHome, 'Library', 'Detox', 'ios', 'framework'))) {
-    fail(`clean-framework-cache did not name the cache under HOME:\n${cleaned.stdout}`);
+  // report the cache it cleaned, and touch only the scratch home. The verb
+  // exists on macOS only.
+  if (process.platform === 'darwin') {
+    const cleaned = spawnSync('node', [installedBin, 'clean-framework-cache'], {
+      cwd: project,
+      env: { ...process.env, HOME: scratchHome },
+      encoding: 'utf8',
+    });
+    if (cleaned.status !== 0) {
+      fail(`clean-framework-cache failed from the installed tarball:\n${cleaned.stdout}${cleaned.stderr}`);
+    }
+    if (!cleaned.stdout.includes(path.join(scratchHome, 'Library', 'Detox', 'ios', 'framework'))) {
+      fail(`clean-framework-cache did not name the cache under HOME:\n${cleaned.stdout}`);
+    }
   }
   console.log('verify-pack framework-cache probe: the verbs find their build scripts in the installed layout');
 

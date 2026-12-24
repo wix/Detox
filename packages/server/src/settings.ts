@@ -1,6 +1,6 @@
 /** `detox server`'s settings — flag, env var and config-file key, once each. */
 import { z } from 'zod';
-import type { SettingDescriptor } from '@detox-remote/core';
+import { publicSettings, type SettingDescriptor } from '@detox-remote/core';
 import { DEFAULT_HOST } from './server';
 import { isLogLevel } from './log-sink';
 import { parseDuration } from './duration';
@@ -19,7 +19,7 @@ const zDuration = z.string().refine((text) => parseDuration(text) !== undefined,
   message: 'expected a duration like 10m, 2h, 1d, or seconds',
 });
 
-export const SERVER_SETTINGS = [
+export const SERVER_SETTINGS = publicSettings([
   {
     key: 'host',
     schema: zNonEmpty,
@@ -140,4 +140,4 @@ export const SERVER_SETTINGS = [
     env: 'DETOX_SERVER_APP_OUTPUT_BUDGET',
     help: "How much of a launched app's own stdout/stderr the connection log keeps per launch (default: 1 MiB)",
   },
-] as const satisfies readonly SettingDescriptor[];
+] as const satisfies readonly SettingDescriptor[]);

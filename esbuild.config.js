@@ -1,12 +1,25 @@
+const fs = require('node:fs');
 const path = require('node:path');
 const esbuild = require('esbuild');
 
 const watch = process.argv.includes('--watch');
 
+// `--metafile-dir <dir>` also writes each bundle's esbuild metafile there:
+// the list of files that went into it. scripts/release/audit-bundled.cjs reads it to
+// learn which third-party packages the published bundles contain.
+const metafileFlag = process.argv.indexOf('--metafile-dir');
+const metafileDir = metafileFlag === -1 ? undefined : path.resolve(process.argv[metafileFlag + 1]);
+
 const rebuildPlugin = {
   name: 'rebuild-notify',
   setup(build) {
     build.onEnd(result => {
+      if (result.errors.length === 0 && metafileDir !== undefined && result.metafile) {
+        const name = path.relative(path.join(__dirname, 'detox', 'dist'), path.resolve(__dirname, build.initialOptions.outfile));
+        const file = path.join(metafileDir, `${name.split(path.sep).join('_')}.json`);
+        fs.mkdirSync(metafileDir, { recursive: true });
+        fs.writeFileSync(file, JSON.stringify(result.metafile));
+      }
       if (result.errors.length === 0) {
         console.log(`[${new Date().toISOString()}] Rebuilt ${build.initialOptions.outfile}`);
       }
@@ -40,6 +53,7 @@ const commonOptions = {
   // Matches the repo's engines pin (">=24 <25").
   target: 'node24',
   sourcemap: true,
+  metafile: metafileDir !== undefined,
   plugins: [relativeDetoxPlugin, rebuildPlugin],
 };
 
