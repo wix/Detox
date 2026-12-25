@@ -22,7 +22,7 @@ runs:
       shell: bash
       run: |
         npm audit signatures --workspaces=false
-        (cd detox && npm audit signatures --workspaces=false)
+        npm audit signatures --workspace=detox --workspace=packages
     - name: Audit bundled packages
       shell: bash
       run: node scripts/release/audit-bundled.cjs

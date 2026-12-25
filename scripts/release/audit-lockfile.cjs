@@ -23,15 +23,12 @@
  */
 const fs = require('node:fs');
 const path = require('node:path');
+const { isPlainObject, requestAdvisories } = require('./advisory-service.cjs');
 
 const repoRoot = path.resolve(__dirname, '..', '..');
-const ADVISORY_URL = 'https://registry.npmjs.org/-/npm/v1/security/advisories/bulk';
 const MALWARE_CWES = ['CWE-506', 'CWE-912'];
 const MALWARE_TITLE = /\bmalware\b|\bmalicious (?:package|code|version|release)\b/i;
 const BATCH_SIZE = 250;
-const TIMEOUT_MS = 15_000;
-const RETRIES = 2;
-const BACKOFF_MS = 1000;
 
 const KNOWN_MALICIOUS = [
   { name: 'chalk', version: '5.6.1' },
@@ -57,12 +54,6 @@ function isMalware(advisory) {
   return advisory.cwe.some((cwe) => MALWARE_CWES.includes(cwe)) || MALWARE_TITLE.test(advisory.title);
 }
 
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-function isPlainObject(value) {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function isAdvisory(value) {
   return (
     isPlainObject(value) &&
@@ -72,53 +63,8 @@ function isAdvisory(value) {
   );
 }
 
-/** The service's answer, checked: an object keyed by requested package name, each value a list of advisories. */
-function checkAnswer(body, names) {
-  if (!isPlainObject(body)) throw new Error('the advisory service answered with something other than an object');
-  for (const [name, list] of Object.entries(body)) {
-    if (!names.includes(name)) throw new Error(`the advisory service answered with an unexpected key "${name}"`);
-    if (!Array.isArray(list) || !list.every(isAdvisory)) {
-      throw new Error(`the advisory service answered with a malformed list for ${name}`);
-    }
-  }
-  return body;
-}
-
 /** One request, retried on network errors, 429 and 5xx. */
-async function requestBatch(packages, { fetchImpl = fetch, timeoutMs = TIMEOUT_MS, sleep = wait } = {}) {
-  const request = {};
-  for (const { name, version } of packages) (request[name] ??= []).push(version);
-  const names = Object.keys(request);
-  let failure;
-  for (let attempt = 0; attempt <= RETRIES; attempt++) {
-    if (attempt > 0) await sleep(BACKOFF_MS * 2 ** (attempt - 1));
-    let response;
-    try {
-      response = await fetchImpl(ADVISORY_URL, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(request),
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-    } catch (err) {
-      failure = new Error(`the advisory service did not answer: ${err.message}`);
-      continue;
-    }
-    if (response.status === 429 || response.status >= 500) {
-      failure = new Error(`the advisory service answered ${response.status}`);
-      continue;
-    }
-    if (!response.ok) throw new Error(`the advisory service answered ${response.status}`);
-    let body;
-    try {
-      body = await response.json();
-    } catch (err) {
-      throw new Error(`the advisory service answered with unreadable JSON: ${err.message}`);
-    }
-    return checkAnswer(body, names);
-  }
-  throw failure;
-}
+const requestBatch = (packages, options) => requestAdvisories(packages, { isEntry: isAdvisory, ...options });
 
 const adviceKey = (advisory) => String(advisory.id ?? advisory.url ?? advisory.title);
 

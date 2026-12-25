@@ -25,6 +25,7 @@ Detox-specific policy lives in `detox.cjs`, so the two copies can later be compa
 2. **Attest** (`attestations: write`, `id-token: write`): signs `release-evidence.json` as the predicate of a GitHub artifact attestation, with the tarball digest as subject and the predicate type `https://github.com/JenSoftNet/Detox/release-evidence/v1`.
 3. **Gate**: `scripts/release/publish-gate.cjs` checks that the tarball carries its component list, that the report is PASS and names no advisory, that its sha512 and sha256 are those of the tarball, that its components equal the list in the tarball, and that `gh attestation verify` accepts the attestation for this repository, this workflow and `refs/heads/master`.
    A report older than 24 hours makes the gate query the advisory service again; any advisory refuses.
+   The gate job also runs `scripts/release/audit-lockfile.cjs` on the checked-out `yarn.lock`, so a resume scans the build tools again.
    The gate has no input, flag or variable that skips a check. Dry runs, publishes and resumes run it.
 4. **Record**: pushes the release commit to `ci/update-version-<version>`.
 5. **Publish** (`ubuntu-24.04`, `id-token: write`, operations `publish` and `resume` only): runs the gate again, then runs `npm stage publish <tarball> --ignore-scripts --access public --tag <tag> --provenance`.

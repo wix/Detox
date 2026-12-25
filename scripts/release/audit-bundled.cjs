@@ -13,7 +13,9 @@
  * The list goes to the npm registry advisory service in one request. The
  * service answers with the advisories of each name, and the script fails on
  * any advisory. A request that times out, fails, or gets an
- * answer of another shape fails the script too.
+ * answer of another shape fails the script too. A second request carries one
+ * known vulnerable version (ws@8.17.0) as a canary: the script fails when the
+ * service reports no advisory for it. The canary is not part of the report.
  *
  *   node scripts/release/audit-bundled.cjs               # after `yarn install`
  *   node scripts/release/audit-bundled.cjs --self-check  # the gate fails on ws@8.17.0 and passes on the current lock
@@ -23,8 +25,9 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
+const { ADVISORY_URL, isPlainObject, requestAdvisories: baseRequest } = require('./advisory-service.cjs');
+
 const repoRoot = path.resolve(__dirname, '..', '..');
-const ADVISORY_URL = 'https://registry.npmjs.org/-/npm/v1/security/advisories/bulk';
 
 /** The `node_modules/<package>` directories named by a metafile's inputs. */
 function packageDirsOf(metafile) {
@@ -65,62 +68,24 @@ function declaredPackages(root = repoRoot) {
   });
 }
 
-const TIMEOUT_MS = 15_000;
-const RETRIES = 2;
-const BACKOFF_MS = 1000;
+/** The canary: a version with a known advisory. The scan fails when the service does not report it. */
+const CANARY = { name: 'ws', version: '8.17.0' };
 
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-function isPlainObject(value) {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/** The service's answer, checked: an object keyed by requested package name, each value a list of advisories. */
-function checkAnswer(body, names) {
-  if (!isPlainObject(body)) throw new Error('the advisory service answered with something other than an object');
-  for (const [name, list] of Object.entries(body)) {
-    if (!names.includes(name)) throw new Error(`the advisory service answered with an unexpected key "${name}"`);
-    if (!Array.isArray(list) || !list.every((a) => isPlainObject(a) && typeof a.severity === 'string')) {
-      throw new Error(`the advisory service answered with a malformed list for ${name}`);
-    }
-  }
-  return body;
-}
+const isAdvisory = (value) => isPlainObject(value) && typeof value.severity === 'string';
 
 /** One request for every package, retried on network errors, 429 and 5xx. */
-async function requestAdvisories(packages, { fetchImpl = fetch, timeoutMs = TIMEOUT_MS, sleep = wait } = {}) {
-  const request = {};
-  for (const { name, version } of packages) (request[name] ??= []).push(version);
-  const names = Object.keys(request);
-  let failure;
-  for (let attempt = 0; attempt <= RETRIES; attempt++) {
-    if (attempt > 0) await sleep(BACKOFF_MS * 2 ** (attempt - 1));
-    let response;
-    try {
-      response = await fetchImpl(ADVISORY_URL, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(request),
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-    } catch (err) {
-      failure = new Error(`the advisory service did not answer: ${err.message}`);
-      continue;
-    }
-    if (response.status === 429 || response.status >= 500) {
-      failure = new Error(`the advisory service answered ${response.status}`);
-      continue;
-    }
-    if (!response.ok) throw new Error(`the advisory service answered ${response.status}`);
-    let body;
-    try {
-      body = await response.json();
-    } catch (err) {
-      throw new Error(`the advisory service answered with unreadable JSON: ${err.message}`);
-    }
-    return checkAnswer(body, names);
+const requestAdvisories = (packages, options) => baseRequest(packages, { isEntry: isAdvisory, ...options });
+
+/**
+ * Fails unless the service reports an advisory for the canary. The canary goes
+ * in a request of its own, because the answer is keyed by name and cannot tell
+ * the versions of a name apart.
+ */
+async function requireCanary(options) {
+  const answer = await requestAdvisories([CANARY], options);
+  if ((answer[CANARY.name] ?? []).length === 0) {
+    throw new Error(`the advisory service did not report the canary ${CANARY.name}@${CANARY.version}`);
   }
-  throw failure;
 }
 
 /** Every known advisory of the packages: `[{ name, versions, advisory }]`. */
@@ -168,6 +133,8 @@ module.exports = {
   declaredPackages,
   knownAdvisories,
   requestAdvisories,
+  requireCanary,
+  CANARY,
   buildMetafiles,
 };
 

@@ -34,6 +34,46 @@ test('scanComponents fails when the advisory service fails', async () => {
   );
 });
 
+const flagged = { id: 9, severity: 'high', title: 'T', url: 'https://example.test/9' };
+
+/** An advisory service that knows advisories per name and version, and answers per request body. */
+function versionedService(table, calls = []) {
+  return async (_url, init) => {
+    const request = JSON.parse(init.body);
+    calls.push(request);
+    const answer = {};
+    for (const [name, versions] of Object.entries(request)) {
+      const list = versions.flatMap((version) => table[`${name}@${version}`] ?? []);
+      if (list.length > 0) answer[name] = list;
+    }
+    return { ok: true, status: 200, json: async () => answer };
+  };
+}
+
+test('scanComponents fails when the service answers an empty object', async () => {
+  await assert.rejects(
+    scanComponents([ws], { fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({}) }) }),
+    /did not report the canary ws@8\.17\.0/
+  );
+});
+
+test('scanComponents fails when the service reports no advisory for the canary', async () => {
+  const fetchImpl = versionedService({ 'zod@4.6.7': [flagged] });
+  await assert.rejects(scanComponents([ws, zod], { fetchImpl }), /did not report the canary/);
+});
+
+test('the canary is requested apart and is not in the scan', async () => {
+  const calls = [];
+  const fetchImpl = versionedService({ 'ws@8.17.0': [flagged], 'zod@4.6.7': [flagged] }, calls);
+  const scan = await scanComponents([ws, zod], { fetchImpl });
+  assert.deepEqual(calls, [{ ws: ['8.23.2'], zod: ['4.6.7'] }, { ws: ['8.17.0'] }]);
+  assert.deepEqual(
+    scan.advisories.map((entry) => entry.component),
+    ['zod@4.6.7']
+  );
+  assert.equal(JSON.stringify(scan).includes('8.17.0'), false);
+});
+
 test('the summary table has one row per component and a result', () => {
   const table = summaryTable(
     [ws, zod],

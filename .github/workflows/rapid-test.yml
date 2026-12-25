@@ -69,7 +69,7 @@ jobs:
       - name: Verify registry signatures
         run: |
           npm audit signatures --workspaces=false
-          (cd detox && npm audit signatures --workspaces=false)
+          npm audit signatures --workspace=detox --workspace=packages
       - name: Audit bundled packages
         run: node scripts/release/audit-bundled.cjs
       - name: Lint

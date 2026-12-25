@@ -12,7 +12,7 @@ const { createHash } = require('node:crypto');
 const adapter = require('./detox.cjs');
 const { check } = require('./policy.cjs');
 const { exec, integrity } = require('./artifact.cjs');
-const { ADVISORY_URL, requestAdvisories } = require('./audit-bundled.cjs');
+const { ADVISORY_URL, requestAdvisories, requireCanary } = require('./audit-bundled.cjs');
 const { SBOM_FILE, componentsFromSbom, currentComponents, sameComponents } = require('./components.cjs');
 
 const REPORT_FILE = 'release-evidence.json';
@@ -27,9 +27,10 @@ function sbomOfTarball(tarball) {
   return JSON.parse(exec('tar', ['-xOzf', tarball, `package/${SBOM_FILE}`]));
 }
 
-/** Every advisory the service returns for the components, from one request. */
+/** Every advisory the service returns for the components, from one request. A canary request must report its advisory. */
 async function scanComponents(components, { fetchImpl = fetch, now = () => new Date(), ...options } = {}) {
   const answer = await requestAdvisories(components, { fetchImpl, ...options });
+  await requireCanary({ fetchImpl, ...options });
   const advisories = [];
   for (const { name, version } of components) {
     for (const advisory of answer[name] ?? []) {
