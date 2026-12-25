@@ -9,6 +9,7 @@ const {
   prefix,
   authorize,
   nativeCI,
+  recordedNativeCI,
   checkSourceRun,
   ensureTag,
   ensureRelease,
@@ -86,6 +87,7 @@ async function verifyOrigin(github, manifest) {
 
 // The follow-up runs on a schedule, so no actor starts it. Its trust anchor is the artifact: the
 // originating run was started by an admin, ran on master, and its attestation is verified again.
+// It uses the native CI run recorded by the publish run.
 async function verifiedArtifact(github, { followUp = false } = {}) {
   if (followUp) {
     check(
@@ -97,7 +99,7 @@ async function verifiedArtifact(github, { followUp = false } = {}) {
   }
   const manifest = readManifest(directory, { publishing: true });
   await verifyOrigin(github, manifest);
-  await nativeCI(github, manifest.sourceSha);
+  await (followUp ? recordedNativeCI(github, manifest) : nativeCI(github, manifest.sourceSha));
   verifyReleaseCommit(manifest, directory);
   return manifest;
 }

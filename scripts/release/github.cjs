@@ -34,6 +34,22 @@ async function nativeCI(github, sha) {
   return { id: run.id, run: run.html_url, job: job.html_url };
 }
 
+// A version that is already public keeps the native CI run its publish run recorded in the manifest.
+// A manifest without a well-formed record looks the run up by source commit.
+async function recordedNativeCI(github, manifest) {
+  const record = manifest.nativeCI;
+  const run = `https://github.com/${adapter.repository}/actions/runs/${record?.id}`;
+  if (
+    Number.isSafeInteger(record?.id) &&
+    record.id > 0 &&
+    record.run === run &&
+    typeof record.job === 'string' &&
+    record.job.startsWith(`${run}/job/`)
+  )
+    return record;
+  return nativeCI(github, manifest.sourceSha);
+}
+
 async function checkSourceRun(github, runId) {
   check(/^[1-9]\d*$/.test(runId), 'Resume requires a numeric source_run_id');
   const run = await github.request('GET', `${prefix}/actions/runs/${runId}`);
@@ -214,6 +230,7 @@ module.exports = {
   prefix,
   authorize,
   nativeCI,
+  recordedNativeCI,
   checkSourceRun,
   ensureBranch,
   ensureTag,

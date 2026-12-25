@@ -4,6 +4,7 @@ const adapter = require('./detox.cjs');
 const {
   authorize,
   nativeCI,
+  recordedNativeCI,
   checkSourceRun,
   ensureTag,
   ensurePullRequest,
@@ -150,6 +151,47 @@ test('checkSourceRun validates workflow identity and selects the newest retained
       : { artifacts: [{ id: 9, name: 'release-12345-1', expired: true }] }
   );
   await assert.rejects(checkSourceRun(expired, '12345'), /No retained release artifact/);
+});
+
+const recordedRun = {
+  id: 77,
+  run: `https://github.com/${adapter.repository}/actions/runs/77`,
+  job: `https://github.com/${adapter.repository}/actions/runs/77/job/5`,
+};
+
+test('recordedNativeCI returns the manifest record without a lookup, even when a newer run of the commit failed', async () => {
+  const github = mockGitHub(() => ({ workflow_runs: [{ status: 'completed', conclusion: 'failure' }] }));
+  assert.deepEqual(await recordedNativeCI(github, manifest('8.9.0', { nativeCI: recordedRun })), recordedRun);
+  assert.equal(github.calls.length, 0);
+});
+
+test('recordedNativeCI looks the run up by source commit when the manifest has no usable record', async () => {
+  const repo = { full_name: adapter.repository };
+  const run = {
+    id: 88,
+    status: 'completed',
+    conclusion: 'success',
+    head_sha: sourceSha,
+    path: adapter.nativeWorkflow,
+    event: 'push',
+    head_branch: adapter.branch,
+    repository: repo,
+    head_repository: repo,
+    html_url: 'https://github.com/run/88',
+  };
+  const job = { name: adapter.nativeJob, conclusion: 'success', head_sha: sourceSha, html_url: 'https://github.com/job/88' };
+  for (const nativeRecord of [undefined, { id: 77 }, { ...recordedRun, id: 78 }, { ...recordedRun, job: 'https://example.test/job' }]) {
+    const github = mockGitHub((_method, path) => (path.includes('/jobs?') ? { jobs: [job] } : { workflow_runs: [run] }));
+    const planned = manifest('8.9.0', nativeRecord ? { nativeCI: nativeRecord } : {});
+    assert.deepEqual(await recordedNativeCI(github, planned), { id: 88, run: run.html_url, job: job.html_url });
+    assert.equal(github.calls.length, 2);
+  }
+});
+
+test('nativeCI requires a green run of the exact commit when no run succeeded', async () => {
+  const github = mockGitHub(() => ({ workflow_runs: [{ status: 'completed', conclusion: 'failure' }] }));
+  await assert.rejects(nativeCI(github, sourceSha), /has not succeeded/);
+  await assert.rejects(recordedNativeCI(github, manifest()), /has not succeeded/);
 });
 
 test('ensureTag reuses matching annotated and lightweight tags and rejects conflicts', async () => {

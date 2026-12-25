@@ -40,6 +40,7 @@ Detox-specific policy lives in `detox.cjs`, so the two copies can later be compa
    `operation=complete` with `version` completes only that version, inside the same bounds.
    When there is none, the run ends after that one job.
    The `complete` job handles each version on its own. For each it takes the publish run attempt whose evidence digest equals the digest of the public tarball, compares the public tarball with the report and the registry, verifies the attestation, and runs `npm audit signatures` on an install.
+   The job takes the native CI run from the manifest of that publish run attempt (`nativeCI`) and does not search for a run again; a manifest without that record uses the lookup of step 1.
    A difference fails the job with the version and the digests in the job summary.
    Then it tags the source commit with the bare version, creates a GitHub release with notes generated from conventional commits (`feat` and `fix` only, grouped by `ios`/`android` scope), and, for a stable release, opens the version PR labeled `release`, which carries the version and the docs snapshot. The PR body links the npm package, the source commit, the release notes, the farm e2e job and the release run.
    A prerelease gets no version PR: the step deletes its `ci/update-version-<version>` branch. The repository keeps the version of the last stable release or merged version PR.
