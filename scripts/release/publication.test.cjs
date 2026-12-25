@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { lineTag, moveLineTags, requireStagingOperation, stageOutcome, stagePackages, waitUntilVisible } = require('./publication.cjs');
+const { lineTag, moveLineTags, requireStagingOperation, stageId, stageOutcome, stagePackages, waitUntilVisible } = require('./publication.cjs');
 
 const pkg = { name: 'example', version: '2.0.0', npmTag: 'latest', integrity: 'sha512-exact' };
 const published = (p) => ({ name: p.name, version: p.version, dist: { integrity: p.integrity } });
@@ -122,6 +122,20 @@ test('only a prerelease of a known line under latest has a line tag', () => {
 test('a staged version with a printed id yields the id', () => {
   const out = stageOutcome({ status: 0, stdout: 'Staged. Stage ID: stg_8f3k2j1\n' }, 'p@1.0.0');
   assert.deepEqual(out, { state: 'staged', id: 'stg_8f3k2j1' });
+});
+
+test('a staged version prints its id in the `staged with id` line', () => {
+  const stdout = [
+    'npm notice',
+    'npm notice 📦  @jensoft-net/detox@21.0.0-alpha.11',
+    'npm notice Tarball Details',
+    'npm notice name: @jensoft-net/detox',
+    'npm notice version: 21.0.0-alpha.11',
+    '+ @jensoft-net/detox@21.0.0-alpha.11 (staged with id 44aaae94-4fb7-420b-8ff6-a96eb4caf59a)',
+    '',
+  ].join('\n');
+  assert.deepEqual(stageOutcome({ status: 0, stdout }, 'p@1.0.0'), { state: 'staged', id: '44aaae94-4fb7-420b-8ff6-a96eb4caf59a' });
+  assert.equal(stageId(stdout), '44aaae94-4fb7-420b-8ff6-a96eb4caf59a');
 });
 
 test('a staged version with no printed id is still staged', () => {

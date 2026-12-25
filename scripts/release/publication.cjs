@@ -60,7 +60,8 @@ async function moveLineTags(packages, { lookup, tag, prereleaseTags = [], report
 }
 
 function stageId(text) {
-  return /\bstage[ _-]?id\b\W{0,3}([A-Za-z0-9][A-Za-z0-9_-]{5,})/i.exec(text)?.[1] || '';
+  const id = '([A-Za-z0-9][A-Za-z0-9_-]{5,})';
+  return new RegExp(`\\bstage[ _-]?id\\b\\W{0,3}${id}|\\bstaged with id\\s+${id}`, 'i').exec(text)?.slice(1).find(Boolean) || '';
 }
 
 // Only the publish and resume operations may reach `npm stage publish`.
