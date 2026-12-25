@@ -35,15 +35,16 @@ Detox-specific policy lives in `detox.cjs`, so the two copies can later be compa
 7. **Approve** (maintainer, 2FA):
    1. Run `node scripts/release/verify-staged.cjs <stage-id>`. It downloads the staged bytes and checks them against the attested report.
    2. Run `npm stage approve <stage-id>`, or select **Approve** in the staged packages of the package page on npmjs.com.
-8. **Complete** (scheduled, every 30 minutes, and `operation=complete`): the `detect` job lists the versions that are public on npm, were published in the last 24 hours, and whose GitHub release has no `release-evidence.json`.
-   `operation=complete` with `version` completes that version at any age.
+8. **Complete** (scheduled, every 30 minutes, and `operation=complete`): the `detect` job lists the versions that are public on npm, whose publish run left the `release-<run>-<attempt>` and `evidence-<run>-<attempt>-<digest>` artifacts, and whose GitHub release has no `release-evidence.json`.
+   The search covers the 50 newest completed `workflow_dispatch` runs of the Release workflow on `master`, publish runs created in the last 85 days (the artifacts are kept for 90 days), and the 10 newest versions among them. A version has no other age limit.
+   `operation=complete` with `version` completes only that version, inside the same bounds.
    When there is none, the run ends after that one job.
    The `complete` job handles each version on its own. For each it takes the publish run attempt whose evidence digest equals the digest of the public tarball, compares the public tarball with the report and the registry, verifies the attestation, and runs `npm audit signatures` on an install.
    A difference fails the job with the version and the digests in the job summary.
    Then it tags the source commit with the bare version, creates a GitHub release with notes generated from conventional commits (`feat` and `fix` only, grouped by `ios`/`android` scope), and, for a stable release, opens the version PR labeled `release`, which carries the version and the docs snapshot. The PR body links the npm package, the source commit, the release notes, the farm e2e job and the release run.
    A prerelease gets no version PR: the step deletes its `ci/update-version-<version>` branch. The repository keeps the version of the last stable release or merged version PR.
    Last, it adds a "Release evidence" section to the notes and attaches `release-evidence.json` and `sbom.cdx.json` to the release. That asset marks the version as completed.
-9. **Farm**: the newest completed version is deployed to the farm nodes by `farm-release.yml`.
+9. **Farm**: the highest completed version is deployed to the farm nodes by `farm-release.yml`. The farm skips a version that is older than the highest public release of any line (stable, `alpha`, `beta`, `rc`; the same set as `scripts/farm/pack-release.sh`; snapshots do not count). The line tag moves only for a version that is not older than the highest public version of its own line.
 10. **Line tag** (`npm-release` environment, `id-token: write`): a prerelease published under `latest` moves the tag of its line (`alpha`, `rc` or `next`) to the new version. This is the last step and the only npm write after approval.
 
 Snapshots skip steps 4 and 8 to 10: they get a `<base>-snapshot.gha.<run_id>` version and the `snapshot` dist-tag only. They are staged like releases and need the same approval.

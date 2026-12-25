@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { WINDOW_MS, candidateRuns, digestKey, evidenceName, evidenceSection, findPending, withEvidenceSection } = require('./follow-up.cjs');
+const { candidateRuns, currentOnLine, digestKey, evidenceName, evidenceSection, farmVersion, findPending, lineOf, withEvidenceSection } = require('./follow-up.cjs');
 const { goodReport } = require('./fixtures.cjs');
 
 const now = new Date('2026-06-10T00:00:00Z');
@@ -8,7 +8,6 @@ const run = (id, title, created = '2026-06-09T00:00:00Z') => ({ id, display_titl
 const bytes = (letter) => `sha512-${Buffer.alloc(64, letter).toString('base64')}`;
 const A = bytes('a');
 const B = bytes('b');
-const recent = '2026-06-09T12:00:00Z';
 
 // One run with attempts: `{ 1: A, 2: B }` makes the artifacts of attempt 1 (digest A) and attempt 2 (digest B).
 function artifactsOf(id, attempts = { 1: A }) {
@@ -49,7 +48,7 @@ test('the artifact name carries the digest of the tarball', () => {
 
 test('every public version without release evidence is pending, oldest first', async () => {
   const runs = [run(2, 'publish Detox 1.0.0 by @a', '2026-06-01T00:00:00Z'), run(3, 'publish Detox 1.0.1 by @a', '2026-06-02T00:00:00Z')];
-  const info = { '1.0.0': { integrity: A, publishedAt: recent }, '1.0.1': { integrity: A, publishedAt: recent } };
+  const info = { '1.0.0': { integrity: A }, '1.0.1': { integrity: A } };
   const found = await findPending(runs, source({ info }), { now });
   assert.deepEqual(found.map((item) => [item.version, item.runId, item.artifactId, item.matched]), [['1.0.0', '2', '201', true], ['1.0.1', '3', '301', true]]);
   assert.deepEqual(await findPending(runs, source({ info: {} }), { now }), []);
@@ -60,30 +59,60 @@ test('every public version without release evidence is pending, oldest first', a
 test('after a re-run of the publish run, the attempt whose digest is public is chosen', async () => {
   const runs = [run(2, 'publish Detox 1.0.0 by @a')];
   const artifacts = { 2: artifactsOf(2, { 1: A, 2: B }) };
-  const first = await findPending(runs, source({ info: { '1.0.0': { integrity: A, publishedAt: recent } }, artifacts }), { now });
+  const first = await findPending(runs, source({ info: { '1.0.0': { integrity: A } }, artifacts }), { now });
   assert.deepEqual([first[0].attempt, first[0].artifactId, first[0].matched], ['1', '201', true]);
-  const second = await findPending(runs, source({ info: { '1.0.0': { integrity: B, publishedAt: recent } }, artifacts }), { now });
+  const second = await findPending(runs, source({ info: { '1.0.0': { integrity: B } }, artifacts }), { now });
   assert.deepEqual([second[0].attempt, second[0].artifactId, second[0].matched], ['2', '202', true]);
 });
 
 test('when no attempt carries the public digest the newest attempt is returned unmatched', async () => {
   const runs = [run(2, 'publish Detox 1.0.0 by @a')];
   const artifacts = { 2: artifactsOf(2, { 1: A, 2: A }) };
-  const found = await findPending(runs, source({ info: { '1.0.0': { integrity: B, publishedAt: recent } }, artifacts }), { now });
+  const found = await findPending(runs, source({ info: { '1.0.0': { integrity: B } }, artifacts }), { now });
   assert.deepEqual([found[0].attempt, found[0].matched], ['2', false]);
 });
 
-test('a version past the 24 hour window is skipped unless it is named', async () => {
-  const runs = [run(2, 'publish Detox 1.0.0 by @a')];
-  const info = { '1.0.0': { integrity: A, publishedAt: new Date(now - WINDOW_MS - 1000).toISOString() } };
-  assert.deepEqual(await findPending(runs, source({ info }), { now }), []);
-  assert.equal((await findPending(runs, source({ info }), { now, only: '1.0.0' })).length, 1);
+test('a version public for 5 days is picked up by the schedule', async () => {
+  const runs = [run(2, 'publish Detox 1.0.0 by @a', '2026-06-04T00:00:00Z')];
+  const info = { '1.0.0': { integrity: A, publishedAt: '2026-06-05T00:00:00Z' } };
+  assert.deepEqual((await findPending(runs, source({ info }), { now })).map((item) => item.version), ['1.0.0']);
+  assert.deepEqual((await findPending(runs, source({ info }), { now, only: '1.0.0' })).map((item) => item.version), ['1.0.0']);
   assert.deepEqual(await findPending(runs, source({ info }), { now, only: '1.0.1' }), []);
+});
+
+test('a version without the artifacts of the staged flow is not picked, at any age', async () => {
+  const runs = [run(2, 'publish Detox 1.0.0-alpha.1 by @a', '2026-06-01T00:00:00Z'), run(3, 'publish Detox 1.0.1 by @a', '2026-06-08T00:00:00Z')];
+  const info = { '1.0.0-alpha.1': { integrity: A }, '1.0.1': { integrity: A } };
+  const unmarked = { 2: [{ id: 1, name: 'release-2-1', expired: false }] };
+  assert.deepEqual((await findPending(runs, source({ info, artifacts: unmarked }), { now })).map((item) => item.version), ['1.0.1']);
+  assert.deepEqual(await findPending(runs, source({ info, artifacts: unmarked }), { now, only: '1.0.0-alpha.1' }), []);
+});
+
+test('a late completion of an older version on a line does not move the line tag', () => {
+  const published = ['1.0.0', '2.0.0-alpha.1', '2.0.0-alpha.2', '2.0.0-alpha.3', '2.0.0-rc.1'];
+  assert.equal(lineOf('2.0.0-alpha.10'), 'alpha');
+  assert.equal(lineOf('1.0.0'), '');
+  assert.deepEqual(currentOnLine(['2.0.0-alpha.2'], published), []);
+  assert.deepEqual(currentOnLine(['2.0.0-alpha.3', '2.0.0-alpha.2', '2.0.0-rc.1'], published), ['2.0.0-alpha.3', '2.0.0-rc.1']);
+  assert.deepEqual(currentOnLine(['2.0.0-alpha.9'], ['2.0.0-alpha.10']), []);
+});
+
+test('the farm takes a version only when no public release of any line is higher', () => {
+  const rc = ['2.0.0-alpha.11', '2.0.0-rc.1'];
+  assert.equal(farmVersion(['2.0.0-alpha.12'], rc), '');
+  assert.equal(farmVersion(['2.0.0-alpha.12'], ['2.0.0-alpha.11', '2.0.0']), '');
+  assert.equal(farmVersion(['2.0.0-rc.2'], rc), '2.0.0-rc.2');
+  assert.equal(farmVersion(['2.0.0-rc.1'], rc), '2.0.0-rc.1');
+  assert.equal(farmVersion(['2.0.0-alpha.12', '2.0.0-rc.1'], [...rc, '2.0.0-alpha.12']), '2.0.0-rc.1');
+  assert.equal(farmVersion(['2.0.0-rc.1', '2.0.0-alpha.12'], [...rc, '2.0.0-alpha.12']), '2.0.0-rc.1');
+  assert.equal(farmVersion(['2.0.0-alpha.2', '1.0.0'], ['1.0.0', '2.0.0-alpha.2']), '2.0.0-alpha.2');
+  assert.equal(farmVersion(['2.0.0-alpha.3'], ['2.0.0-alpha.3', '2.0.0-snapshot.gha.9', '3.0.0-next.1', '0.0.0']), '2.0.0-alpha.3');
+  assert.equal(farmVersion([], rc), '');
 });
 
 test('a version without unexpired artifacts is skipped', async () => {
   const runs = [run(2, 'publish Detox 1.0.0 by @a')];
-  const info = { '1.0.0': { integrity: A, publishedAt: recent } };
+  const info = { '1.0.0': { integrity: A } };
   const expired = artifactsOf(2).map((item) => ({ ...item, expired: true }));
   assert.deepEqual(await findPending(runs, source({ info, artifacts: { 2: expired } }), { now }), []);
   assert.deepEqual(await findPending(runs, source({ info, artifacts: { 2: [{ id: 1, name: 'release-2-1', expired: false }] } }), { now }), []);

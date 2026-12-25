@@ -9,11 +9,10 @@
  */
 const adapter = require('./detox.cjs');
 const { REPORT_FILE, PREDICATE_TYPE } = require('./evidence.cjs');
+const { compareVersions, version: parseVersion } = require('./policy.cjs');
 
 const RETENTION_DAYS = 85;
 const CANDIDATES = 10;
-// A public version is completed by the schedule for this long after npm published it.
-const WINDOW_MS = 24 * 60 * 60 * 1000;
 const SEMVER = '[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?';
 const TITLE = new RegExp(`^publish Detox (${SEMVER}) by @`);
 
@@ -71,8 +70,10 @@ function newestAttempt(runId, artifacts) {
  * The public versions without a completed GitHub release, oldest first.
  * Each has the run attempt whose evidence digest equals the public tarball integrity; when no
  * attempt does, the newest attempt, so that completing the version reports the difference.
- * A version is picked for 24 hours after npm published it, or at any age when `only` names it.
- * `source` supplies: releaseAssets(version), publicInfo(version) -> { integrity, publishedAt } | null,
+ * A version is a candidate at any age when a publish run of the staged flow left its artifacts:
+ * `release-<run>-<attempt>` together with `evidence-<run>-<attempt>-<digest>`. `only` limits the
+ * result to one version.
+ * `source` supplies: releaseAssets(version), publicInfo(version) -> { integrity } | null,
  * artifacts(runId).
  */
 async function findPending(runs, source, { now = new Date(), only = '' } = {}) {
@@ -82,7 +83,6 @@ async function findPending(runs, source, { now = new Date(), only = '' } = {}) {
     if ((await source.releaseAssets(version)).includes(REPORT_FILE)) continue;
     const info = await source.publicInfo(version);
     if (!info) continue;
-    if (!only && !(now - Date.parse(info.publishedAt) < WINDOW_MS)) continue;
     const key = digestKey(info.integrity);
     let chosen = null;
     let fallback = null;
@@ -102,6 +102,40 @@ async function findPending(runs, source, { now = new Date(), only = '' } = {}) {
     if (pick) pending.push({ version, runId: String(pick.run.id), attempt: pick.attempt, artifactId: String(pick.main.id), matched: Boolean(chosen) });
   }
   return pending;
+}
+
+/** The line of a version: its first prerelease identifier, or an empty string for a stable version. */
+function lineOf(value) {
+  return parseVersion(value).pre[0] ?? '';
+}
+
+/**
+ * The completed versions that are not older than the highest public version of their line,
+ * oldest first. `published` lists every public version.
+ */
+function currentOnLine(completed, published) {
+  const highest = new Map();
+  for (const value of published) {
+    const line = lineOf(value);
+    if (!highest.has(line) || compareVersions(value, highest.get(line)) > 0) highest.set(line, value);
+  }
+  return completed
+    .filter((value) => !highest.has(lineOf(value)) || compareVersions(value, highest.get(lineOf(value))) >= 0)
+    .sort(compareVersions);
+}
+
+// The versions the farm can take as the newest release, as in scripts/farm/pack-release.sh.
+const FARM_RELEASE = /^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$/;
+
+/**
+ * The version the farm takes: the highest completed version that is not older than the highest
+ * public release of any line (stable, alpha, beta, rc), or ''. Snapshots and other lines do not count
+ * as releases.
+ */
+function farmVersion(completed, published) {
+  const releases = published.filter((value) => FARM_RELEASE.test(value) && value !== '0.0.0');
+  const highest = releases.sort(compareVersions).at(-1);
+  return [...completed].sort(compareVersions).filter((value) => highest === undefined || compareVersions(value, highest) >= 0).at(-1) ?? '';
 }
 
 function verifyCommands(report) {
@@ -143,11 +177,13 @@ function withEvidenceSection(body, report) {
 }
 
 module.exports = {
-  WINDOW_MS,
   digestKey,
   evidenceName,
   candidateRuns,
   findPending,
+  lineOf,
+  currentOnLine,
+  farmVersion,
   evidenceSection,
   withEvidenceSection,
   verifyCommands,

@@ -4,7 +4,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const adapter = require('./detox.cjs');
 const { check, compareVersions, createPlan, isReleaseRunPath, previousTag } = require('./policy.cjs');
-const { githubClient, registryTimes, registryVersion } = require('./http.cjs');
+const { githubClient, registryVersion, registryVersions } = require('./http.cjs');
 const {
   prefix,
   authorize,
@@ -21,7 +21,7 @@ const { lineTag, moveLineTags, requireStagingOperation, stageOutcome, stagePacka
 const { REPORT_FILE, sbomOfTarball, writeEvidence } = require('./evidence.cjs');
 const { SBOM_FILE, componentsFromSbom, sameComponents } = require('./components.cjs');
 const { printResults, runGate, verifyBinding } = require('./publish-gate.cjs');
-const { digestKey, findPending, withEvidenceSection } = require('./follow-up.cjs');
+const { currentOnLine, digestKey, farmVersion, findPending, withEvidenceSection } = require('./follow-up.cjs');
 
 const directory = path.resolve(process.env.RELEASE_DIR || '.release-artifacts');
 const context = {
@@ -462,7 +462,6 @@ async function detect(github) {
     'GET',
     `${prefix}/actions/workflows/${workflow}/runs?event=workflow_dispatch&branch=${adapter.branch}&status=completed&per_page=50`
   );
-  let times = null;
   const pending = await findPending(
     runs,
     {
@@ -473,8 +472,7 @@ async function detect(github) {
       publicInfo: async (version) => {
         const published = await registryVersion(name, version, { allow404: true });
         if (!published) return null;
-        times ??= await registryTimes(name);
-        return { integrity: published.dist.integrity, publishedAt: times[version] ?? '' };
+        return { integrity: published.dist.integrity };
       },
       artifacts: async (runId) =>
         (await github.request('GET', `${prefix}/actions/runs/${runId}/artifacts?per_page=100`)).artifacts,
@@ -601,6 +599,7 @@ function parsePending(text) {
 // Completes each pending version on its own. A failure of one version does not stop the others;
 // the job fails at the end when any version failed.
 async function complete() {
+  const published = (await registryVersions(adapter.packages[0].name)).filter((key) => VERSION_PATTERN.test(key));
   const completed = [];
   const lineTags = [];
   const failed = [];
@@ -633,8 +632,10 @@ async function complete() {
       fs.rmSync(work, { recursive: true, force: true });
     }
   }
-  output('farm_version', completed.at(-1) || '');
-  output('line_tags', JSON.stringify(lineTags));
+  // A version that is older than a public version of its line moves neither the farm nor the line tag.
+  const current = new Set(currentOnLine(completed, published));
+  output('farm_version', farmVersion(completed, published));
+  output('line_tags', JSON.stringify(lineTags.filter((entry) => current.has(entry.version))));
   check(failed.length === 0, `Not completed: ${failed.join(', ')}`);
 }
 

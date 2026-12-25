@@ -70,8 +70,6 @@ jobs:
         run: |
           npm audit signatures --workspaces=false
           npm audit signatures --workspace=detox --workspace=packages
-      - name: Audit bundled packages
-        run: node scripts/release/audit-bundled.cjs
       - name: Lint
         run: yarn lint
       - name: Typecheck
@@ -85,6 +83,29 @@ jobs:
       - name: Lint test project
         run: yarn lint
         working-directory: detox/test
+
+  bundled:
+    name: Bundled packages
+    if: ${{ !startsWith(github.head_ref, 'ci/update-version-') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: '.nvmrc'
+      - name: Scan the lockfile
+        run: node scripts/release/audit-lockfile.cjs
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .yarn/cache
+          key: yarn-${{ runner.os }}-rapid-${{ hashFiles('yarn.lock') }}
+          restore-keys: yarn-${{ runner.os }}-rapid-
+      - run: corepack enable && yarn install --immutable
+        env:
+          DETOX_DISABLE_POD_INSTALL: true
+          DETOX_DISABLE_POSTINSTALL: true
+      - name: Audit bundled packages
+        run: node scripts/release/audit-bundled.cjs
 
   types:
     name: Type bundles

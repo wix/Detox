@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { jsonRequest } = require('./http.cjs');
+const { jsonRequest, registryVersions } = require('./http.cjs');
 
 test('only an explicitly allowed 404 means a package is absent', async () => {
   const fetchImpl = async () => ({ status: 404, ok: false });
@@ -47,4 +47,13 @@ test('network errors cannot be mistaken for a missing version', async () => {
     }),
     /offline/
   );
+});
+
+test('registryVersions lists the live versions and not the time entries of unpublished ones', async () => {
+  const document = {
+    versions: { '1.0.0': {}, '1.0.2': {} },
+    time: { created: 'a', modified: 'b', '1.0.0': 'c', '1.0.1': 'd', '1.0.2': 'e' },
+  };
+  const fetchImpl = async () => ({ ok: true, status: 200, json: async () => document });
+  assert.deepEqual(await registryVersions('p', { fetchImpl }), ['1.0.0', '1.0.2']);
 });
