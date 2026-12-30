@@ -579,6 +579,37 @@ describe('CLI', () => {
     expect(cliCall().argv).toContain('--hello');
   });
 
+  describe('when Jest is not installed', () => {
+    let cwd;
+
+    beforeEach(() => {
+      cwd = jest.spyOn(process, 'cwd').mockReturnValue(os.tmpdir());
+    });
+
+    afterEach(() => {
+      cwd.mockRestore();
+    });
+
+    test('should run a different test runner, forwarding its arguments as-is', async () => {
+      await run('--debug', 'e2e/Login.test.js');
+
+      expect(cliCall().argv).toEqual([
+        expect.stringMatching(/executable$/),
+        '--config', 'e2e/config.json',
+        '--debug', 'e2e/Login.test.js',
+      ]);
+    });
+
+    test.each([
+      ['jest'],
+      ['nyc jest'],
+      ['node --inspect-brk ./node_modules/jest/bin/jest.js'],
+    ])('should suggest installing it if the test runner is "%s"', async ($0) => {
+      detoxConfig.testRunner.args.$0 = $0;
+      await expect(run()).rejects.toThrow(/Could not resolve "jest" package[^]*npm install jest --save-dev/);
+    });
+  });
+
   test('-- <...explicitPassthroughArgs> should be forwarded to the test runner CLI as-is', async () => {
     await run('--device-boot-args', 'detoxArgs', 'e2eFolder', '--', 'a', '-a', '--a', '--device-boot-args', 'runnerArgs');
     expect(cliCall().argv).toEqual([

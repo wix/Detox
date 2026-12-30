@@ -1,6 +1,7 @@
 const detox = require('../internals');
 
 const TestRunnerCommand = require('./testCommand/TestRunnerCommand');
+const { assertJestIsInstalledIfUsed } = require('./utils/jestInternals');
 const patchJestUtil = require('./utils/patchJestUtil');
 
 module.exports.command = 'test';
@@ -17,6 +18,8 @@ module.exports.handler = async function test({ detoxArgs, runnerArgs }) {
     };
 
     const config = await detox.resolveConfig(opts);
+    assertJestIsInstalledIfUsed(config.testRunner.args.$0);
+
     if (!config.cli.inspectBrk) {
       await detox.init(opts);
     }
