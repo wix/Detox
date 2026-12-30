@@ -79,7 +79,20 @@ async function readJestConfig(argv) {
   return readConfig(argv, process.cwd(), false);
 }
 
+/**
+ * @param {string} testRunnerCommand - see `testRunner.args.$0` in Detox config
+ */
+function assertJestIsInstalledIfUsed(testRunnerCommand) {
+  if (/(^|[\s/\\])jest(\.\w+)?(\s|$)/.test(testRunnerCommand)) {
+    getJestLocation();
+  }
+}
+
 function getJestBooleanArgs() {
+  if (!resolveFrom.silent(process.cwd(), 'jest')) {
+    return new Set(); // the project might be using another test runner
+  }
+
   return _(resolveJestCliArgs())
     .thru(args => args.yargsOptions || args.options)
     .pickBy(({ type }) => type === 'boolean')
@@ -88,6 +101,7 @@ function getJestBooleanArgs() {
 }
 
 module.exports = {
+  assertJestIsInstalledIfUsed,
   getJestBooleanArgs,
   readJestConfig,
 };
